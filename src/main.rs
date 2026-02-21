@@ -1,4 +1,4 @@
-use std::{fs::OpenOptions, time::Duration};
+use std::{fs::OpenOptions, io::IsTerminal, time::Duration};
 
 use tracing::{Level, error, info, span};
 use tracing_subscriber::{Registry, fmt, prelude::*};
@@ -60,8 +60,7 @@ fn main() -> Result<(), Box<dyn Error>> {
         .write(true)
         .truncate(true)
         .create(true)
-        .open("uberlog.log")
-        .unwrap();
+        .open("uberlog.log")?;
 
     if std::env::var("RUST_LOG").is_err() {
         unsafe { std::env::set_var("RUST_LOG", "info") }
@@ -74,10 +73,8 @@ fn main() -> Result<(), Box<dyn Error>> {
 
     info!("Starting app");
 
-    // Load configuration file
+    // Load configuration files
     let app_cfg = ApplicationConfiguration::load_cfg();
-
-    // Define operation mode
     let target_cfg = match configuration::load_target_cfg() {
         Ok(cfg) => Some(cfg),
         Err(e) => {
@@ -87,21 +84,21 @@ fn main() -> Result<(), Box<dyn Error>> {
     };
 
     // Prepare communication layer for gui-commander and commander-commander trheads
-    let (commander_tx, commander_rx) = std::sync::mpsc::channel();
-    let (commander_responwe_tx, commander_response_rx) = std::sync::mpsc::channel();
+    let (command_tx, command_rx) = std::sync::mpsc::channel();
+    let (uicommand_tx, uicommand_rx) = std::sync::mpsc::channel();
     let (rtt_data_tx, rtt_data_rx) = std::sync::mpsc::channel();
 
     // Instantiate application and commander
     let mut app = App::new(
-        commander_tx.clone(),
-        commander_response_rx,
+        command_tx.clone(),
+        uicommand_rx,
         rtt_data_rx,
         &app_cfg,
     );
     let mut commander = Commander::new(
-        commander_tx.clone(),
-        commander_rx,
-        commander_responwe_tx,
+        command_tx.clone(),
+        command_rx,
+        uicommand_tx,
         rtt_data_tx,
         target_cfg,
         &app_cfg,
@@ -120,6 +117,12 @@ fn main() -> Result<(), Box<dyn Error>> {
     // Register commands -- Filter
     app.command_parser
         .register_instruction(String::from(":filter"), commander::add_filter);
+
+    
+    // If STDIN is tty, create the log source for it
+    if !io::stdin().is_terminal() {
+        let _ = command_tx.send(Command::StreamStdin);
+    }
 
     // Commander main loop
     let rt = Runtime::new().expect("Unable to create Runtime");
@@ -286,6 +289,9 @@ fn run_app<B: Backend>(terminal: &mut Terminal<B>, app: &mut App) -> io::Result<
                 }
                 UiCommand::RemoveSource(id) => {
                     app.section_probes.delete_source(id);
+                }
+                UiCommand::SetProgress(id, progress, progress_stage) => {
+                    app.section_probes.source_set_progress(id, progress, progress_stage);
                 }
             }
         }

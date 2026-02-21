@@ -1,13 +1,11 @@
 use probe_rs::{
-    Permissions,
-    probe::DebugProbeInfo,
-    rtt::{Rtt, ScanRegion},
+    flashing, probe::DebugProbeInfo, rtt::{Rtt, ScanRegion}, Permissions
 };
 use tracing::{debug, error, info, warn};
 
 use crate::commander::{Command, LogBackendInformation, TargetMcu};
 
-use super::LogSourceTrait;
+use super::{LogSourceError, LogSourceTrait};
 
 use core::time;
 use std::{
@@ -61,6 +59,20 @@ impl RttSource {
 }
 
 impl LogSourceTrait for RttSource {
+    fn reflash(&mut self) -> Result<(), LogSourceError> {
+
+        // Elf file location is saved in the `LogBackend` enum for RTT targets
+        let path = "/home/diego/Documents/tasks/elbereth-repo/elbereth/build/zephyr/zephyr.elf";
+        // In order to interact with a device using probe-rs a probe/session are needed
+        info!("Opening probe...");
+        let probe = self.mcu_info.probe_info.open()?;
+        let mut session = probe.attach_under_reset(self.mcu_info.mcu.clone(), Permissions::default())?;
+        info!("All ok");
+        //flashing::download_file(&mut session, path, probe_rs::flashing::Format::Elf)?;
+
+        Ok(())
+    }
+
     fn connect(&mut self) {
         if self.is_connected {
             warn!("Already connected ({})", &self.mcu_info.name);
@@ -197,6 +209,16 @@ impl LogSourceTrait for RttSource {
         } else {
             error!("Thread handle is None");
         }
+    }
+
+    fn reset(&mut self) -> Result<(), LogSourceError> {
+        let probe = self.mcu_info.probe_info.open()?;
+        let mut session = probe.attach_under_reset(self.mcu_info.mcu.clone(), Permissions::default())?;
+        let mut core = session.core(0)?;
+
+        core.reset()?;
+
+        Ok(())
     }
 
     fn id_eq(&self, id: u32) -> bool {

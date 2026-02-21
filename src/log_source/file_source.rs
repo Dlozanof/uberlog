@@ -2,7 +2,7 @@ use tracing::{debug, error, info, warn};
 
 use crate::commander::Command;
 
-use super::LogSourceTrait;
+use super::{LogSourceError, LogSourceTrait};
 
 use core::time;
 use std::{
@@ -50,6 +50,10 @@ impl FileSource {
 }
 
 impl LogSourceTrait for FileSource {
+    fn reflash(&mut self) -> Result<(), LogSourceError> {
+        Ok(())
+    }
+
     fn connect(&mut self) {
         // Validate status
         if self.is_connected {
@@ -159,6 +163,10 @@ impl LogSourceTrait for FileSource {
         } else {
             error!("Thread handle is None");
         }
+    }
+
+    fn reset(&mut self) -> Result<(), LogSourceError> {
+        Ok(())
     }
 
     fn id_eq(&self, id: u32) -> bool {

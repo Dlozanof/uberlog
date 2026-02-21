@@ -1,6 +1,22 @@
-use crate::{commander::UiCommand, log_source::LogSourceTrait};
+use std::sync::mpsc::SendError;
+
+use crate::{commander::UiCommand, log_source::{LogSourceError, LogSourceTrait}};
 
 use super::Commander;
+
+
+use thiserror::Error;
+
+#[derive(Error, Debug)]
+pub enum CommanderSourceError {
+    #[error("ID {0} not found")]
+    NotFound(u32),
+    #[error(transparent)]
+    SendUiCommandError(#[from] SendError<UiCommand>),
+    #[error(transparent)]
+    LogSourceError(#[from] LogSourceError),
+}
+
 
 impl Commander {
 
@@ -17,40 +33,53 @@ impl Commander {
     /// Given an id return the log source
     ///
     /// Find the log source with the given ID
-    pub(crate) fn get_source_idx(&self, id: u32) -> Option<usize> {
+    pub(crate) fn get_source_idx(&self, id: u32) -> Result<usize, CommanderSourceError> {
         for (idx, source) in self.log_sources.iter().enumerate() {
             if source.id_eq(id) {
-                return Some(idx);
+                return Ok(idx);
             }
         }
 
-        None
+        Err(CommanderSourceError::NotFound(id))
     }
 
     /// Connect a log source
     ///
     /// Identify the internal log source and connect it
-    pub(crate) fn connect_log_source(&mut self, id: u32) -> Result<(), String> {
-        if let Some(idx) = self.get_source_idx(id) {
-            self.log_sources[idx].connect();
-            let _ = self
-                .command_response_tx
-                .send(UiCommand::SetConnectionSource(id, true));
-        }
+    pub(crate) fn connect_log_source(&mut self, id: u32) -> Result<(), CommanderSourceError> {
+        let idx = self.get_source_idx(id)?;
+        self.log_sources[idx].connect(); // TODO: this must be able to fail I would say
 
+        self.command_response_tx.send(UiCommand::SetConnectionSource(id, true))?;
+        
         Ok(())
     }
 
     /// Disconnect a log source
     ///
     /// Identify the internal log source and disconnect it
-    pub(crate) fn disconnect_log_source(&mut self, id: u32) -> Result<(), String> {
-        if let Some(idx) = self.get_source_idx(id) {
-            self.log_sources[idx].disconnect();
-            let _ = self
-                .command_response_tx
-                .send(UiCommand::SetConnectionSource(id, false));
-        }
+    pub(crate) fn disconnect_log_source(&mut self, id: u32) -> Result<(), CommanderSourceError>  {
+
+        let idx = self.get_source_idx(id)?;
+        self.log_sources[idx].disconnect(); // TODO: this must be able to fail I would say
+
+        self.command_response_tx.send(UiCommand::SetConnectionSource(id, false))?;
+        
+        Ok(())
+    }
+
+    /// Reset MCU
+    pub(crate) fn reset_log_source(&mut self, id: u32) -> Result<(), CommanderSourceError>  {
+        let idx = self.get_source_idx(id)?;
+        self.log_sources[idx].reset()?;
+
+        Ok(())
+    }
+
+    /// Reflash a MCU
+    pub(crate) fn reflash_log_source(&mut self, id: u32) -> Result<(), CommanderSourceError>{
+        let idx = self.get_source_idx(id)?;
+        self.log_sources[idx].reflash()?;
 
         Ok(())
     }

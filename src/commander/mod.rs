@@ -9,8 +9,10 @@ use crate::{
     configuration::{ApplicationConfiguration, LogBackend, TargetConfiguration},
     log_source::{LogSource, LogSourceTrait, RttSource, UartSource},
 };
+use anyhow::{anyhow, Context};
 use elf::{ElfBytes, endian::AnyEndian};
 use probe_rs::probe::{DebugProbeInfo, list::Lister};
+use probe_rs::flashing;
 use ratatui::style::{Modifier, Style};
 use tracing::{debug, error, info, warn};
 
@@ -60,6 +62,7 @@ pub struct Commander {
 pub enum Command {
     // File
     StreamFile(String),
+    StreamStdin,
     StreamLogs(bool, String),
 
     // LogSources
@@ -69,6 +72,7 @@ pub enum Command {
     // Probes
     RefreshProbeInfo,
     Reset(u32),
+    Reflash(u32),
 
     // Misc
     PrintMessage(String),
@@ -92,12 +96,14 @@ impl fmt::Display for Command {
             Command::ParseLogBytes(_, _) => "ParseLogBytes",
             Command::ClearFilters => "ClearFilters",
             Command::Reset(_) => "Reset",
+            Command::Reflash(_) => "Reflash",
             Command::AddFilter(_) => "AddFilter",
             Command::PrintMessage(_) => "PrintMessage",
             Command::FindLog(_) => "FindLog",
             Command::RefreshProbeInfo => "RefreshProbeInfo",
             Command::StreamLogs(_, _) => "StreamLogs",
             Command::StreamFile(_) => "StreamFile",
+            Command::StreamStdin => "StreamStdin",
             Command::ConnectLogSource(_) => "ConnectLogSource",
             Command::DisconnectLogSource(_) => "DisconnectLogSource",
         };
@@ -115,6 +121,7 @@ pub enum UiCommand {
     AddNewSource(u32 /* ID */, String /* Text to display */),
     RemoveSource(u32 /* ID */),
     SetConnectionSource(u32 /* ID */, bool /* Is connected */),
+    SetProgress(u32 /* ID */, u16 /* Progress % */, String /* Stage */),
 
     /// Filters
     UpdateFilterList(Vec<LogFilter>),
@@ -130,6 +137,7 @@ impl fmt::Display for UiCommand {
             UiCommand::TextMessage { message: _ } => "TextMessage",
             UiCommand::AddNewSource(_, _) => "AddNewSource",
             UiCommand::SetConnectionSource(_, _) => "SetConnectionSource",
+            UiCommand::SetProgress(_, _, _) => "SetProgress",
             UiCommand::UpdateFilterList(_) => "UpdateFilterList",
             UiCommand::UpdateLogs(_) => "UpdateLogs",
             UiCommand::UpdateSearchLog(_) => "UpdateSearchLog",
@@ -203,77 +211,42 @@ impl Commander {
     ///
     /// Core of this module, this function is designed in a way that a thread is to be calling it periodically
     /// forever. It will block waiting for commands and then process them as required.
-    pub fn process(&mut self) -> Result<(), String> {
-        if let Ok(response) = self.command_rx.recv() {
-            debug!("Processing {}", &response);
-            match response {
-                Command::RefreshProbeInfo => {
-                    return self.cmd_refresh_probe_info();
+    pub fn process(&mut self) -> anyhow::Result<()> {
+        match self.command_rx.recv() {
+            Ok(response) => {
+                debug!("Processing {}", &response);
+                match response {
+                    Command::RefreshProbeInfo => self.cmd_refresh_probe_info()?,
+                    Command::Reset(source_id) => self.reset_log_source(source_id)?,
+                    Command::Reflash(source_id) => self.reflash_log_source(source_id)?,
+                    Command::StreamLogs(streaming, path) => self.cmd_log_stream(streaming, path)?,
+                    Command::ParseLogBytes(id, bytes) => self.cmd_parse_bytes(id, bytes)?,
+                    Command::StreamFile(path) => self.cmd_stream_file(path)?,
+                    Command::StreamStdin => self.cmd_stream_stdin()?,
+                    Command::PrintMessage(msg) => self.command_response_tx.send(UiCommand::TextMessage { message: msg })?,
+                    Command::AddFilter(filter) => self.add_filter(filter)?,
+                    Command::ClearFilters => self.clear_filters()?,
+                    Command::GetFilters => self.command_response_tx.send(UiCommand::UpdateFilterList(self.filters.clone()))?,
+                    Command::ClearLogs => self.clear_logs()?,
+                    Command::FindLog(log) => self.command_response_tx.send(UiCommand::UpdateSearchLog(log))?,
+                    Command::ConnectLogSource(id) => self.connect_log_source(id)?,
+                    Command::DisconnectLogSource(id) => self.disconnect_log_source(id)?,
                 }
-                Command::Reset(source_id) => {
-                    return self.cmd_reset(source_id);
-                }
-                Command::StreamLogs(streaming, path) => {
-                    return self.cmd_log_stream(streaming, path);
-                }
-                Command::ParseLogBytes(id, bytes) => {
-                    return self.cmd_parse_bytes(id, bytes);
-                }
-                Command::StreamFile(path) => {
-                    return self.cmd_stream_file(path);
-                }
-                Command::PrintMessage(msg) => {
-                    let _ = self
-                        .command_response_tx
-                        .send(UiCommand::TextMessage { message: msg });
-                }
-                Command::AddFilter(filter) => {
-                    return self.add_filter(filter);
-                }
-                Command::ClearFilters => {
-                    return self.clear_filters();
-                }
-                Command::GetFilters => {
-                    let _ = self
-                        .command_response_tx
-                        .send(UiCommand::UpdateFilterList(self.filters.clone()));
-                }
-                Command::ClearLogs => {
-                    return self.clear_logs();
-                }
-                Command::FindLog(log) => {
-                    return self.update_log_search(log);
-                }
-                Command::ConnectLogSource(id) => {
-                    return self.connect_log_source(id);
-                }
-                Command::DisconnectLogSource(id) => {
-                    return self.disconnect_log_source(id);
-                }
+                return Ok(())
+            },
+            Err(e) => {
+                error!("Channel broke, stop further processing");
+                return Err(e.into());
             }
-        } else {
-            error!("Channel broke, stop further processing");
-            return Err(String::from("channel broken"));
-        }
-        Ok(())
-    }
-
-    /// Change the log being searched for
-    fn update_log_search(&self, log: String) -> Result<(), String> {
-        let _ = self
-            .command_response_tx
-            .send(UiCommand::UpdateSearchLog(log));
-        Ok(())
+        };
     }
 
     /// Clear logs
     ///
     /// Remove all stored logs and request a clear also to the UI
-    fn clear_logs(&mut self) -> Result<(), String> {
+    fn clear_logs(&mut self) -> anyhow::Result<()> {
         self.log_messages.clear();
-        let _ = self
-            .command_response_tx
-            .send(UiCommand::UpdateLogs(Vec::new()));
+        self.command_response_tx.send(UiCommand::UpdateLogs(Vec::new()))?;
         Ok(())
     }
 
@@ -283,15 +256,9 @@ impl Commander {
     /// Low level function, it's purpose is to receive raw bytes from all the log sources and
     /// process them into log messages (strings). It also applies all the defined filters and
     /// let's the UI know that a new message has been received.
-    fn cmd_parse_bytes(&mut self, id: u32, bytes: Vec<u8>) -> Result<(), String> {
+    fn cmd_parse_bytes(&mut self, id: u32, bytes: Vec<u8>) -> anyhow::Result<()> {
         // Get current bytes
-        let idx = match self.get_source_idx(id) {
-            Some(idx) => idx,
-            None => {
-                error!("Source has no RAM state!");
-                return Err("Source has no RAM state".to_string());
-            }
-        };
+        let idx = self.get_source_idx(id)?;
 
         let mut log_bytes = match self.log_sources[idx].take_storage() {
             Some(bytes) => bytes,
@@ -358,12 +325,12 @@ impl Commander {
                     error!("Handle not null even though streaming is disabled!!");
                 }
 
-                let _ = handle.write_all(line.as_bytes());
+                handle.write_all(line.as_bytes())?;
             }
 
             // Apply filters
             if let Some(log_message) = self.apply_filters(ts, id as i32, line.to_string()) {
-                let _ = self.log_message_tx.send(log_message);
+                self.log_message_tx.send(log_message)?;
             }
         }
 
@@ -374,46 +341,16 @@ impl Commander {
         Ok(())
     }
 
-    /// Reset target
-    ///
-    /// Issue a reset on the MCU connected to the indicated probe
-    fn cmd_reset(&mut self, source_id: u32) -> Result<(), String> {
-        // Get the internal index to interact with it
-        let idx = self.get_source_idx(source_id);
-        if idx.is_none() {
-            error!("Log source does not exist! {}", source_id);
-        }
-        let idx = idx.unwrap();
-
-        // Get the probe-rs state
-        let probe_info_ref = match &mut self.log_sources[idx] {
-            LogSource::RttSource(p) => p.get_probe_state(),
-            LogSource::UartSource(p) => p.get_probe_state(),
-            _ => {
-                warn!("This kind of probe cannot execute a reset!");
-                return Ok(()); // Not an error
-            }
-        };
-
-        // Use it to issue a reset
-        let mut probe = match probe_info_ref.open() {
-            Err(e) => return Err(format!("{}", e)),
-            Ok(val) => val,
-        };
-        let _ = probe.target_reset();
-        Ok(())
-    }
-
     /// Implementation for Command::GetProbes
     ///
     /// Reinitialize all the probe/target information and use it to generate a vector of `TargetInformation`, which
     /// is later sent via a mpsc channel to the entity that queried it
     /// Self reveiew: If this was better it would be nasty, currently is just... welp.
-    fn cmd_refresh_probe_info(&mut self) -> Result<(), String> {
+    fn cmd_refresh_probe_info(&mut self) -> anyhow::Result<()> {
         info!("Refresh probe information");
 
         if self.target_cfg.is_none() {
-            let _ = self.command_response_tx.send(UiCommand::TextMessage { message: "No .gadget.yaml file provided".to_string() });
+            self.command_response_tx.send(UiCommand::TextMessage { message: "No .gadget.yaml file provided".to_string() })?;
             return Ok(());
         }
 
@@ -434,13 +371,13 @@ impl Commander {
                 let mut current_serials: Vec<String> = Vec::new();
                 for source in &mut self.log_sources {
                     match source {
-                        LogSource::FileSource(_) => (),
                         LogSource::RttSource(s) => {
                             current_serials.push(s.get_probe_state().serial_number.clone().unwrap());
                         },
                         LogSource::UartSource(s) => {
                             current_serials.push(s.get_probe_state().serial_number.clone().unwrap());
-                        }                            
+                        }
+                        _ => (),
                     }
                 }
 
@@ -475,16 +412,13 @@ impl Commander {
                     }
                     LogBackend::Uart { dev: _, baud: _ } => {
                         // Create the log source
-                        let new_source = UartSource::new(id, new_target, self.command_tx.clone());
+                        let new_source = UartSource::new(id, new_target, self.command_tx.clone(), self.command_response_tx.clone());
                         // Store it
                         self.log_sources.push(LogSource::UartSource(new_source));
                     }
                 }
                 // Let UI know of the change
-                let _ = self.command_response_tx.send(UiCommand::AddNewSource(
-                    id,
-                    self.log_sources.last().unwrap().id_string(),
-                ));
+                self.command_response_tx.send(UiCommand::AddNewSource(id, self.log_sources.last().unwrap().id_string()))?;
             }
         }
 
@@ -499,6 +433,7 @@ impl Commander {
         for i in 0..self.log_sources.len() {
             let keep_source = match &mut self.log_sources[i] {
                 LogSource::FileSource(_) => true,
+                LogSource::StdinSource(_) => true,
                 LogSource::RttSource(s) => {
                     available_probes_serials.contains(s.get_probe_state().serial_number.as_ref().unwrap())
                 },
@@ -509,10 +444,7 @@ impl Commander {
 
             if !keep_source {
                 self.log_sources[i].disconnect();
-
-                let _ = self
-                    .command_response_tx
-                    .send(UiCommand::RemoveSource(self.log_sources[i].id()));
+                self.command_response_tx.send(UiCommand::RemoveSource(self.log_sources[i].id()))?;
             }
         }
 
@@ -522,16 +454,15 @@ impl Commander {
 
     /// For RTT targets, parse the elf file and get the RTT address
     /// fn cmd_disconnect(&mut self, probe_serial: String) -> Result<(), String> {
-    fn rtt_block_from_elf(path: &String) -> Result<u64, String> {
+    fn rtt_block_from_elf(path: &String) -> anyhow::Result<u64> {
         let path = std::path::PathBuf::from(path);
-        let file_data = std::fs::read(path).unwrap();
+        let file_data = std::fs::read(path)?;
 
         let slice = file_data.as_slice();
-        let file = ElfBytes::<AnyEndian>::minimal_parse(slice).unwrap();
+        let file = ElfBytes::<AnyEndian>::minimal_parse(slice)?;
 
         let (symtab, strtab) = file
-            .symbol_table()
-            .expect("Failed to read symbol table")
+            .symbol_table().context("Failed to read symbol table")?
             .expect("Failed to find symbol table");
 
         // Does not seem to be possible to use fancy functions with iterators, so old school
@@ -550,8 +481,7 @@ impl Commander {
             }
         }
 
-        error!("Unable to find _SEGGER_RTT symbol in elf file");
-        Err(String::new())
+        Err(anyhow!("Unable to find _SEGGER_RTT symbol in elf file"))
     }
 
 }

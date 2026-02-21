@@ -1,4 +1,4 @@
-use std::sync::mpsc::Sender;
+use std::sync::mpsc::{SendError, Sender};
 
 use ratatui::style::{self, Modifier, Style};
 use tracing::debug;
@@ -7,12 +7,24 @@ use crate::{commander::UiCommand, LogFilter, LogFilterType, LogMessage, LogTimes
 
 use super::{Command, Commander};
 
+
+use thiserror::Error;
+
+#[derive(Error, Debug)]
+pub enum CommanderFilterError {
+    #[error("ID {0} not found")]
+    NotFound(u32),
+    #[error(transparent)]
+    SendUiCommandError(#[from] SendError<UiCommand>),
+}
+
+
 impl Commander {
 
     /// Clear filters
     ///
     /// Clear the available filters, and reprocess the log messages
-    pub(crate) fn clear_filters(&mut self) -> Result<(), String> {
+    pub(crate) fn clear_filters(&mut self) -> Result<(), CommanderFilterError> {
         // Clear filters
         self.filters.clear();
 
@@ -24,9 +36,7 @@ impl Commander {
             .map(|msg| msg.unwrap())
             .collect();
 
-        let _ = self
-            .command_response_tx
-            .send(UiCommand::UpdateLogs(filtered_messages));
+        self.command_response_tx.send(UiCommand::UpdateLogs(filtered_messages))?;
         Ok(())
     }
 
@@ -34,7 +44,7 @@ impl Commander {
     ///
     /// Not only store the new filter, but also regenerate the filtered log list and send it to the
     /// application so it can update the log view
-    pub(crate) fn add_filter(&mut self, filter: LogFilter) -> Result<(), String> {
+    pub(crate) fn add_filter(&mut self, filter: LogFilter) -> Result<(), CommanderFilterError> {
         // Add new filter
         self.filters.push(filter.clone());
 
@@ -47,9 +57,7 @@ impl Commander {
             .map(|msg| msg.unwrap())
             .collect();
 
-        let _ = self
-            .command_response_tx
-            .send(UiCommand::UpdateLogs(filtered_messages));
+        self.command_response_tx.send(UiCommand::UpdateLogs(filtered_messages))?;
         debug!("Added {:?}", filter);
 
         Ok(())
