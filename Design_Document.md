@@ -57,7 +57,7 @@ A configuration file in `~/.config/uberlog` lets the user define shortcuts for c
 
 Many sources can be defined, and `uberlog` can define a single output source as well. The output source does not apply any filters to avoid data loss.
 
-#### Standard input 
+### Standard input 
 
 - Parameters required: none
 - Command: not available 
@@ -71,7 +71,7 @@ cat $file | uberlog
 
 > Note: When piping data to uberlog a File source is created, as described below.
 
-#### Files
+### Files
 
 - Parameters required: `path`
 - Command: `:in_file <path>`
@@ -82,7 +82,7 @@ cat $file | uberlog
 uberlog --file <path> --file <path2>
 ```
 
-#### UART
+### UART
 
 - Parameters required: `port`, `baudrate`, `settings`.
 - Command: `:in_uart /dev/ttyACM0 115200 8N1`
@@ -98,7 +98,7 @@ uberlog --uart
 
 ## Sinks
 
-#### File
+### File
 
 - Parameters required: `path`
 - Command: `:out_file <path>`
