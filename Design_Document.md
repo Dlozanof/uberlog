@@ -2,7 +2,8 @@
 
 ## Concepts
 
-Log source: Anything that can output text lines, most likely logs. This includes files (behaves like `tail -f`), serial ports or even RTT.
+**Log source**: Anything that can output text lines, most likely logs. This includes files (behaves like `tail -f`), serial ports or even RTT.
+**Commands**: `uberlog` uses vim-like behavior, use colon to start writing a command.
 
 ## Top level usage
 
@@ -28,23 +29,30 @@ This of course differentiates between the sources
 # Launch some program that outputs logs
 $ docker logs -f my_container > my_container_logs
 $ cargo run my_backend > backend_logs
-$ picocom .... > serial_port_logs
+
+# Connect a device to a serial port (/dev/ttyACM0 in this example)
+
 # Open uberlog
 $ uberlog
 
 # Inside `uberlog` run
-:stream_in my_container_logs
-:stream_in backend_logs
-:stream_in serial_port_logs
+:in_file my_container_logs
+:in_file backend_logs
+:in_uart /dev/ttyACM0,115200,8N1
 
 # The merged stream can be also streamed out
-:stream_out merged_logs
+:out_file merged_logs
 ```
 
-### Shortcuts
+Or faster with
 
-A configuration file in `~/.config/uberlog` lets the user define shortcuts for commonly used operations
+```
+uberlog --file my_container_logs --file backend_logs --uart /dev/ttyACM0,115200,8N1 --out merged_logs
+```
 
+## Shortcuts
+
+A configuration file in `~/.config/uberlog` lets the user define shortcuts for commonly used operations.
 
 ## Design considerations
 
@@ -52,15 +60,54 @@ A configuration file in `~/.config/uberlog` lets the user define shortcuts for c
 
 Many sources can be defined, and `uberlog` can define a single output source as well. The output source does not apply any filters to avoid data loss.
 
+#### Standard input 
+
+When piping data to uberlog a File source is created, as described below.
+Parameters required: none
+Command: not available 
+Direct usage:
+```
+# Via pipes
+tail -f $file | uberlog
+cat $file | uberlog
+```
+
 #### Files
 
-No particular features
+Parameters required: `path`
+Command: `:in_file <path>`
+Direct usage:
+```
+# Flag can be set several times to define multiple sources
+uberlog --file <path> --file <path2>
+```
 
-#### UART need to be managed since it requires settings.
+#### UART
 
-For sure a command is added `:stream_uart /dev/ttyACM0 115200 8N1`. And with shorctus: `:acm0`
+Parameters required: `port`, `baudrate`, `settings`.
+Command: `:in_uart /dev/ttyACM0 115200 8N1`
+Direct usage:
+```
+# Normal usage with flags
+uberlog --uart /dev/ttyACM0,115200,8N1
 
-Option 1: Autodiscovery if no settings provided??
+# Will use the last used setting
+uberlog --uart
+```
+
+### Sinks
+
+#### File
+
+The only supported sink.
+
+Parameters required: `path`
+Command: `:out_file <path>`
+Direct usage:
+```
+# Normal usage with flags
+uberlog --out <path>
+```
 
 ### Filters
 
