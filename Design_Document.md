@@ -3,11 +3,10 @@
 ## Concepts
 
 **Log source**: Anything that can output text lines, most likely logs. This includes files (behaves like `tail -f`), serial ports or even RTT.
+
 **Commands**: `uberlog` uses vim-like behavior, use colon to start writing a command.
 
-## Top level usage
-
-The main use cases are:
+## Main use cases 
 
 ### Better `less`
 
@@ -62,21 +61,24 @@ Many sources can be defined, and `uberlog` can define a single output source as 
 
 #### Standard input 
 
-When piping data to uberlog a File source is created, as described below.
-Parameters required: none
-Command: not available 
-Direct usage:
+- Parameters required: none
+- Command: not available 
+- Direct usage:
+
 ```
 # Via pipes
 tail -f $file | uberlog
 cat $file | uberlog
 ```
 
+> Note: When piping data to uberlog a File source is created, as described below.
+
 #### Files
 
-Parameters required: `path`
-Command: `:in_file <path>`
-Direct usage:
+- Parameters required: `path`
+- Command: `:in_file <path>`
+- Direct usage:
+
 ```
 # Flag can be set several times to define multiple sources
 uberlog --file <path> --file <path2>
@@ -84,9 +86,10 @@ uberlog --file <path> --file <path2>
 
 #### UART
 
-Parameters required: `port`, `baudrate`, `settings`.
-Command: `:in_uart /dev/ttyACM0 115200 8N1`
-Direct usage:
+- Parameters required: `port`, `baudrate`, `settings`.
+- Command: `:in_uart /dev/ttyACM0 115200 8N1`
+- Direct usage:
+
 ```
 # Normal usage with flags
 uberlog --uart /dev/ttyACM0,115200,8N1
@@ -99,15 +102,17 @@ uberlog --uart
 
 #### File
 
-The only supported sink.
+- Parameters required: `path`
+- Command: `:out_file <path>`
+- Direct usage:
 
-Parameters required: `path`
-Command: `:out_file <path>`
-Direct usage:
 ```
 # Normal usage with flags
 uberlog --out <path>
 ```
+
+> Note: The only supported sink.
+
 
 ### Filters
 
@@ -115,9 +120,6 @@ uberlog --out <path>
 - `:filter e <keyword>` : filter out all logs that include `<keyword>`
 - `:filter h <color> <keyword>` : highlight in `<color>` all logs which contain `<keyword>`. Available colors are: `red`, `green`, `yellow`, `white`, `blue`, `magenta`.
 
-> Note:
-> It is possible to have multi-word keywords like "hello world" with the quote usage, as well as escaping them
-
-# Extension: Embedded
+> Note: It is possible to have multi-word keywords like "hello world" with the quote usage, as well as escaping them
 
 
