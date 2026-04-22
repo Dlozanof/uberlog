@@ -53,9 +53,7 @@ uberlog --file my_container_logs --file backend_logs --uart /dev/ttyACM0,115200,
 
 A configuration file in `~/.config/uberlog` lets the user define shortcuts for commonly used operations.
 
-## Design considerations
-
-### Sources
+## Sources
 
 Many sources can be defined, and `uberlog` can define a single output source as well. The output source does not apply any filters to avoid data loss.
 
@@ -98,7 +96,7 @@ uberlog --uart /dev/ttyACM0,115200,8N1
 uberlog --uart
 ```
 
-### Sinks
+## Sinks
 
 #### File
 
@@ -114,7 +112,7 @@ uberlog --out <path>
 > Note: The only supported sink.
 
 
-### Filters
+## Filters
 
 - `:filter i <keyword>` : filter out all logs that do not include `<keyword>`
 - `:filter e <keyword>` : filter out all logs that include `<keyword>`
@@ -122,4 +120,6 @@ uberlog --out <path>
 
 > Note: It is possible to have multi-word keywords like "hello world" with the quote usage, as well as escaping them
 
+
+## Design considerations
 
