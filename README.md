@@ -1,79 +1,83 @@
 # Uberlog
 
-An opinionated-ish embedded development tool that strives to be the next step in the `picocom` (or alternative) -> `logfile` -> `cat/grep` workflow. People working in many other areas have [fancy](https://log-viewer.opcodes.io/) [things](https://www.logviewplus.com/), but firmware engineers seem to think they have no right to have nice things. Just log the output of the serial port into a file and `grep` onto it, maybe some bash script to add a bit of coloring. **Not on my watch.**
-
-![General View](./docs/pictures/general_view.png)
-
-`uberlog` does not intend to be a self contained all-around solution to your workflow, as it would be impossible to handle every specific framework. Thus it will not do anything that can be done with *nix tools, and only supports text-based logging via UART/RTT out of the box. 
-
-If that is not the case of your project, then you need to use a different program to stream the logs of your device into a text file; `uberlog` can take that file as input and stream logs from it real-time.
-
-## Table of Contents
-- [Features](#features)
-- [Usage](#usage)
-  - [Configuration file](#configuration-file)
-  - [Views](#views)
-- [Installation](#installation)
-
-
-# Features
-- Vim-like commands
-- Configuration with a `~/.config/uberlog.yml` file.
-- User can define aliases for all commands (`:fr <expr>` instead to `:filter h red <expr>`)
-- It can read logs from three different kinds of source:
-    - UART
-    - RTT
-    - File (real time stream, sort of `tail -f`)
-- As many simultaneous inputs as desired, so multi-MCU communication or server-MCU interaction can be easily understood.
-- Several filtering functionalities:
-    - Highlight
-    - Exclude logs that contain a given expression
-    - Include only logs that contain a given expression
-- Reset the device
-- Stream logs to a file
-
-# Usage
-
-The tool depends on the creation of a `.gadget.yaml` file inside the project directory that contains the information regarding your [target](https://probe.rs/targets):
+An opinionated log viewer. If you want to jump straight in just install it and do:
 
 ```
-targets:
-- name: Main app (RTT)
-  processor: CC2650
-  log_backend: !Rtt
-    elf_path: /path/to/binary.elf
-  probe_id: PROBE_1_SERIAL
-- name: Secondary processor (UART)
-  processor: STM32F7
-  log_backend: !Uart
-    dev: /dev/ttyACM0
-    baud: 115200
-  probe_id: PROBE_2_SERIAL
+uberlog --file $whatever_file_you_want_to_read
 ```
 
-Then you launch the tool from inside your project folder and it will parse `.gadget.yaml` know how to interact with your devices.
- 
-The fields are self explanatory, but note that `name` is whatever you want to name the target in the UI, and `processor` comes from `probe-rs` list of targets [link](https://probe.rs/targets). This means of course that the MCU management (flashing/reset/RTT) side of the project is done by the incredible `probe-rs` [project](https://probe.rs/). Go star it if you did not do it yet.
+And start filtering/highlighting away:
 
-When the project is a bit more mature I will improve in the documentation, since it is quite prone to change, but I will always keep (famous last words) an up to date example here so you can just copy/paste and adapt it. StackOverflow style :D.
+* `:filter highlight yellow "string"`
+* `:filter include "other string"`
 
-## Configuration file
+Push `F` to see the filter list and `d`elete them if you want.
 
-The configuration file is automatically created if it does not exist. Currently only user-defined aliases are available to configure:
-```yaml
-# file: ~/.config/uberlog/config.yaml
-alias_list:
-- alias: :fy
-  expanded: :filter h yellow
-- alias: :fr
-  expanded: :filter h red
-- alias: :fe
-  expanded: :filter e
+# Installation
+
+You can just download the latest release [binary](https://github.com/Dlozanof/uberlog/releases), please note that only linux is supported, I just added windows and mac because it was easy enough; but I have no means to test them.
+
+Otherwise, assuming you have [Rust](https://www.rust-lang.org/tools/install) in your computer you can just:
+
+```
+cargo install --path .
+```
+
+And have your binary available in `$HOME/.cargo/bin/uberlog`. From this point you can do whatever you want to make the app available (typically adding `$HOME/.cargo/bin` to your `$PATH`).
+
+# Documentation
+
+## Concepts
+
+**Log source**: Anything that can output text lines, most likely logs. This includes files (behaves like `tail -f`), serial ports or even RTT.
+
+**Commands**: `uberlog` uses vim-like behavior, use colon to start writing a command.
+
+## Main use cases
+
+### Better `less`
+
+```
+cat $file | uberlog
+```
+
+### Layer on top of `tail -f`
+
+```
+tail -f $file | uberlog
+```
+
+### Follow several sources at the same time
+
+This of course differentiates between the sources
+
+```
+# Launch some program that outputs logs
+$ docker logs -f my_container > my_container_logs
+$ cargo run my_backend > backend_logs
+
+# Connect a device to a serial port (/dev/ttyACM0 in this example)
+
+# Open uberlog
+$ uberlog
+
+# Inside `uberlog` run
+:in_file my_container_logs
+:in_file backend_logs
+:in_uart /dev/ttyACM0 115200 8N1
+
+# The merged stream can be also streamed out
+:out_file merged_logs
+```
+
+Or faster with
+
+```
+uberlog --file my_container_logs --file backend_logs --uart /dev/ttyACM0,115200,8N1 --out merged_logs
 ```
 
 ## Views
 
-When the program is executed it shows the General view, a (currently) empty screen in which the logs are shown and vim-like commands can be issued. The normal workflow from here is to press `P` (mind the uppercase) to go to the Log source view (previously `P`robes, hence the `P`) and configure at least one input. You can exit your current view with `ESC`. 
 
 ### General view
 
@@ -84,9 +88,9 @@ Most commands can be issued from here, they are vim-like in that they start with
 - `:filter i <keyword>` : filter out all logs that do not include `<keyword>`
 - `:filter e <keyword>` : filter out all logs that include `<keyword>`
 - `:filter h <color> <keyword>` : highlight in `<color>` all logs which contain `<keyword>`. Available colors are: `red`, `green`, `yellow`, `white`, `blue`, `magenta`.
-- `:stream_in <path>` : start streaming data from the file defined by `path`.
-- `:stream_out <path>` : stream the logs to `path`
-- `:stream_out_stop` : stop streaming logs to the path given with `:sstream`
+- `:in_file <path>` : start streaming data from the file defined by `path`.
+- `:in_uart <port> <baudrate> <settings>` : start streaming data from a UART port.
+- `:out_file <path>` : stream the logs to `path`
 
 Keybindings:
 - `g` : go to top of logs
@@ -107,13 +111,7 @@ Navigation:
 
 ![Log source view](./docs/pictures/log_source_view.png)
 
-In this view `uberlog` will report the debug probes defined in the `.gadget.yml` file that are connected to the PC, the user can select any of them and `c`onnect to it. It will instantly begin reading logs and showing them in the `Logs` section.
-
-Keybindings:
-- `c`onnect : start reading logs from the probe
-- `d`isconnect : stop reading longs from the probe
-- `r`efresh : refresh the list of detected probes
-- `R`eset : issue a reset to the target
+In this view `uberlog` will report the different sources configured. There are no keybindings in this view, it is purely a read only view.
 
 ### Filter view
 
@@ -127,14 +125,131 @@ This view has two main purposes. The first one is that it gives the user an over
 
 The second one is that the user can navigate the filter list with the arrow keys and `d`elete the selected filter (the one with bold text).
 
-# Installation
+## Aliases
 
-You can just download the latest release [binary](https://github.com/Dlozanof/uberlog/releases), please note that only linux is supported, I just added windows and mac because it was easy enough; but I have no means to test them.
+A configuration file in `~/.config/uberlog` lets the user define shortcuts for commonly used operations. The configuration file is automatically created if it does not exist. Currently only user-defined aliases are available to configure:
 
-Otherwise, assuming you have [Rust](https://www.rust-lang.org/tools/install) in your computer you can just:
+```yaml
+# file: ~/.config/uberlog/config.yaml
+alias_list:
+- alias: :fy
+  expanded: :filter h yellow
+- alias: :fr
+  expanded: :filter h red
+- alias: :fe
+  expanded: :filter e
+```
+
+## Sources
+
+Many sources can be defined, and `uberlog` can define a single output source as well. The output source does not apply any filters to avoid data loss.
+
+### Standard input 
+
+- Parameters required: none
+- Command: not available 
+- Direct usage:
 
 ```
-cargo install --path .
+# Via pipes
+tail -f $file | uberlog
+cat $file | uberlog
 ```
 
-And have your binary available in `$HOME/.cargo/bin/uberlog`. From this point you can do whatever you want to make the app available. Typically adding `$HOME/.cargo/bin` to your `$PATH`. But if you are reading this chances are you have a different way to managing binaries.
+> Note: When piping data to uberlog a File source is created, as described below.
+
+### Files
+
+- Parameters required: `path`
+- Command: `:in_file <path>`
+- Direct usage:
+
+```
+# Flag can be set several times to define multiple sources
+uberlog --file <path> --file <path2>
+```
+
+### UART
+
+- Parameters required: `port`, `baudrate`, `settings`.
+- Command: `:in_uart /dev/ttyACM0 115200 8N1`
+- Direct usage:
+
+```
+# Normal usage with flags
+uberlog --uart /dev/ttyACM0,115200,8N1
+
+# Will use the last used setting (TBD: persistence mechanism)
+uberlog --uart
+```
+
+## Sinks
+
+### File
+
+- Parameters required: `path`
+- Command: `:out_file <path>`
+- Direct usage:
+
+```
+# Normal usage with flags
+uberlog --out <path>
+```
+
+> Note: The only supported sink.
+
+
+## Filters
+
+- `:filter i <keyword>` : filter out all logs that do not include `<keyword>`
+- `:filter e <keyword>` : filter out all logs that include `<keyword>`
+- `:filter h <color> <keyword>` : highlight in `<color>` all logs which contain `<keyword>`. Available colors are: `red`, `green`, `yellow`, `white`, `blue`, `magenta`.
+
+> Note: It is possible to have multi-word keywords like "hello world" with the quote usage, as well as escaping them
+
+
+# Design
+
+## Components
+
+This application is built on top of `ubercore`, another crate that contains the implementation of the sources/sinks used by this and other applications. This repository focuses only on the UI and specific features of `uberlog`.
+
+The elements `uberlog` uses and are provided by `ubercore` are:
+
+- LogSink trait
+- LogSource trait
+- Commander struct
+- Sinks and sources described in this document
+
+## LogSink trait
+
+When a sink is created, it creates a thread and starts streaming data. The handle is stored in the Commander struct.
+
+The single definition that must be provided is `delete()` which stops the thread cleanly and removes the source.
+
+## LogSource trait
+
+When a source is created, it creates a thread and starts streaming data. The handle is stored in the Commander struct.
+
+The single definition that must be provided is `delete()` which stops the thread cleanly and removes the source.
+
+## Commander struct
+
+Essentially the context for a thread that will execute operations on sinks/sources and notify some other thread that is interested in them.
+
+It works by waiting for some stimuli (including a configurable tick timer, which allows an UI thread to redraw at least at the tick frequency) and sending an event related to it. Most of the time is a log message from a sink, but it can be also errors or commands from another thread; for example adding a new log source.
+
+When a new source is created, Commander stores a pointer to an `impl LogSource`, its thread handle and its ID; plus an extra tx/rx `mpsc<LogMessage>` channel pair to receive logs from it.
+
+> Maybe also some `ErrorSource/Sink`??
+
+## Architecture
+
+`uberlog` provides a TUI running on the main thread, and on initialization a Commander thread/struct is created; then connected to the main thread. From this point the TUI will be completely reactive to the notifications from the Commander, and will send commands to it from user input.
+
+### Filtering
+
+The TUI stores a raw array of log messages, including timestamp and log source information. However there is another array of filtered messages which is what is shown to the user. Every time a new log message arrives it is automatically stored in the raw array, but also into the filtered message array (if passes through the filters).
+
+Removing a filter triggers a full reprocessing of the raw array.
+

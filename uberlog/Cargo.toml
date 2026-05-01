@@ -1,0 +1,28 @@
+[package]
+name = "uberlog"
+version = "0.1.0"
+license = "MIT"
+edition = "2024"
+
+[dependencies]
+ubercore = { path = "../ubercore" }
+clap = { version = "4.6.0", features = ["derive", "env", "wrap_help", "cargo"] }
+
+chrono = "0.4.31"
+elf = "0.7.4"
+parking_lot = "0.12.3"
+probe-rs = "0.25.0"
+color-eyre = "0.6.3"
+crossterm = "0.28.1"
+ratatui = "0.29.0"
+serde = "1.0.215"
+serde_yaml = "0.9.34"
+serialport = "4.6.0"
+strip-ansi-escapes = "0.2.0"
+tokio = { version = "1.41.0", features = ["rt", "rt-multi-thread", "time"] }
+tracing = "0.1.37"
+tracing-subscriber = { version = "0.3.19", features = ["env-filter"] }
+ansi-to-tui = "7.0.0"
+shell-words = "1.1.0"
+anyhow = "1.0.99"
+thiserror = "2.0.16"
