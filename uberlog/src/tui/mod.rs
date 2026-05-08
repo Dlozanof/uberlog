@@ -1,0 +1,142 @@
+mod state;
+mod ui;
+mod widgets;
+
+pub use state::*;
+use ubercore::commander::Event;
+pub use ui::*;
+use thiserror::Error as ThisError;
+
+use ratatui::backend::{Backend, CrosstermBackend};
+use ratatui::crossterm::event::{DisableMouseCapture, EnableMouseCapture, KeyCode};
+use ratatui::crossterm::terminal::{self, EnterAlternateScreen, LeaveAlternateScreen};
+use ratatui::Terminal;
+
+use std::{io, panic};
+
+
+/// Custom error type.
+#[derive(Debug, ThisError)]
+pub enum TuiError {
+    /// Error that may occur during I/O operations.
+    #[error("IO error: `{0}`")]
+    IoError(#[from] std::io::Error),
+    /// Error that may occur while receiving messages from the channel.
+    #[error("Channel receive error: `{0}`")]
+    ChannelReceiveError(#[from] std::sync::mpsc::RecvError),
+}
+
+
+
+/// Representation of a terminal user interface.
+///
+/// It is responsible for setting up the terminal,
+/// initializing the interface and handling the draw events.
+pub struct Tui<B: Backend> {
+    /// Interface to the Terminal.
+    terminal: Terminal<B>,
+    state: State,
+}
+
+
+impl<B> Tui<B>
+where
+    B: Backend,
+    TuiError: From<B::Error>,
+{
+    /// Initializes the terminal interface.
+    ///
+    /// It enables the raw mode and sets terminal properties.
+    /// Shamelessly copy/pasted from Binsider
+    pub fn init(&mut self) -> Result<(), TuiError> {
+        terminal::enable_raw_mode()?;
+        ratatui::crossterm::execute!(io::stdout(), EnterAlternateScreen, EnableMouseCapture)?;
+        panic::set_hook(Box::new(move |panic| {
+            Self::reset().expect("failed to reset the terminal");
+            better_panic::Settings::auto()
+                .most_recent_first(false)
+                .lineno_suffix(true)
+                .create_panic_handler()(panic);
+            std::process::exit(1);
+        }));
+        self.terminal.hide_cursor()?;
+        self.terminal.clear()?;
+        Ok(())
+    }
+
+    /// Reset the terminal interface.
+    ///
+    /// It disables the raw mode and reverts back the terminal properties.
+    pub fn reset() -> Result<(), TuiError> {
+        terminal::disable_raw_mode()?;
+        ratatui::crossterm::execute!(io::stdout(), LeaveAlternateScreen, DisableMouseCapture)?;
+        Terminal::new(CrosstermBackend::new(io::stdout()))?.show_cursor()?;
+        Ok(())
+    }
+
+    /// Exits the terminal interface.
+    ///
+    /// It disables the raw mode and reverts back the terminal properties.
+    pub fn exit(&mut self) -> Result<(), TuiError> {
+        terminal::disable_raw_mode()?;
+        ratatui::crossterm::execute!(io::stdout(), LeaveAlternateScreen, DisableMouseCapture)?;
+        self.terminal.show_cursor()?;
+        Ok(())
+    }
+
+    /// [`Draw`] the terminal interface by [`rendering`] the widgets.
+    ///
+    /// [`Draw`]: tui::Terminal::draw
+    /// [`rendering`]: crate::ui:render
+    pub fn draw(&mut self) -> Result<(), TuiError> {
+        self.terminal.draw(|frame| ui::render(&mut self.state, frame))?;
+        Ok(())
+    }
+
+    /// Constructs a new instance of [`Tui`].
+    pub fn new(terminal: Terminal<B>, state: State) -> Self {
+        Self {
+            terminal,
+            state,
+        }
+    }
+
+    /// Converts a pressed key into a command depending on the active view
+    ///
+    /// Hierarchy
+    /// - Input mode, process as raw characters
+    /// - Global commands
+    /// - View related commands
+    fn process_key(&mut self, key: KeyCode) {
+
+        // Input mode (TODO)
+        
+        // Global commands
+        if key == KeyCode::Char('q') {
+            self.state.running = false;
+        }
+
+        // View related commands 
+        match self.state.view {
+            TuiView::Main => {
+            },
+        };
+
+    }
+
+    pub fn processing_loop(&mut self) -> Result<(), TuiError> {
+        while self.state.running {
+            self.draw()?;
+            let cmd = self.state.next()?;
+            
+            match cmd {
+                Event::Tick => (),
+                Event::Key(key_event) => self.process_key(key_event.code), 
+                Event::Mouse(mouse_event) => todo!(),
+                Event::Resize(_, _) => todo!(),
+            }
+        }
+
+        Ok(())
+    }
+}
