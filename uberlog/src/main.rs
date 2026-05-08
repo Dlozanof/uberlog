@@ -2,10 +2,9 @@ mod arguments;
 mod tui;
 
 use std::io;
-use std::time::Duration;
 use clap::Parser;
 
-use ubercore::commander::{Commander, Command};
+use ubercore::commander::Commander;
 use crate::tui::{State, Tui};
 use ratatui::backend::CrosstermBackend;
 use ratatui::Terminal;
@@ -13,7 +12,7 @@ use ratatui::Terminal;
 fn main() {
 
     // Parse the arguments
-    let mut args = crate::arguments::Args::parse();
+    let args = crate::arguments::Args::parse();
 
     // And start execution
     match run(args) {
@@ -28,7 +27,7 @@ fn main() {
 
 }
 
-pub fn run(mut args: crate::arguments::Args) -> Result<(), anyhow::Error> {
+pub fn run(args: crate::arguments::Args) -> Result<(), anyhow::Error> {
 
     // Startup the commander
     let (cmd_tx, cmd_rx) = std::sync::mpsc::channel();

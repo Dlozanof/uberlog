@@ -1,6 +1,6 @@
 use ubercore::commander::Event;
 use std::sync::mpsc::{Receiver, RecvError};
-use crate::tui::{Tui, widgets::log_list::LogList};
+use crate::tui::widgets::log_list::LogList;
 
 pub enum TuiView {
     Main,

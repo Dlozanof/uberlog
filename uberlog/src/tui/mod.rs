@@ -4,7 +4,6 @@ mod widgets;
 
 pub use state::*;
 use ubercore::commander::Event;
-pub use ui::*;
 use thiserror::Error as ThisError;
 
 use ratatui::backend::{Backend, CrosstermBackend};
@@ -132,7 +131,7 @@ where
             match cmd {
                 Event::Tick => (),
                 Event::Key(key_event) => self.process_key(key_event.code), 
-                Event::Mouse(mouse_event) => todo!(),
+                Event::Mouse(_mouse_event) => todo!(),
                 Event::Resize(_, _) => todo!(),
             }
         }
