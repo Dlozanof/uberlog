@@ -4,7 +4,9 @@ mod tui;
 use std::io;
 use clap::Parser;
 
-use ubercore::commander::Commander;
+use ubercore::commander::{Command, Commander};
+use ubercore::log_source::file_source::FileSource;
+
 use crate::tui::{State, Tui};
 use ratatui::backend::CrosstermBackend;
 use ratatui::Terminal;
@@ -32,11 +34,12 @@ pub fn run(args: crate::arguments::Args) -> Result<(), anyhow::Error> {
     // Startup the commander
     let (cmd_tx, cmd_rx) = std::sync::mpsc::channel();
     let (evt_tx, evt_rx) = std::sync::mpsc::channel();
-    Commander::start(cmd_rx, cmd_tx, evt_tx, 100);
+    Commander::start(cmd_rx, cmd_tx.clone(), evt_tx, 100);
 
     // Process the given arguments
     for arg in args.files_in {
-        println!("Received: {}", arg.to_string_lossy());
+        let file_source = FileSource::new(arg).expect("oh boy");
+        let _ = cmd_tx.send(Command::RegisterSource(file_source));
     }
 
     // Prepare the state
@@ -53,9 +56,6 @@ pub fn run(args: crate::arguments::Args) -> Result<(), anyhow::Error> {
 
     // After the loop cleanup
     tui.exit()?;
-
-
-    // https://www.youtube.com/watch?v=25DC6v8oPxo
 
     Ok(())
 }

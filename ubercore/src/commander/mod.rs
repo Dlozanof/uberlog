@@ -1,13 +1,15 @@
 use std::{sync::mpsc::{self, Receiver, RecvTimeoutError, Sender}, thread, time::Duration};
 use ratatui::crossterm::event::{self, Event as CrosstermEvent, KeyEvent, MouseEvent};
 
+use crate::log_source::LogSource;
+
 /// Commands that can be processed by Commander
 pub enum Command {
-    // In ms 
-    SetTickPeriod(u64),
-
     /// Stop working
     Die,
+
+    /// Register new source
+    RegisterSource(Box<dyn LogSource>),
 }
 
 /// Events emitted by commander
@@ -37,6 +39,9 @@ pub struct Commander {
 
     /// Event sender for the UI 
     evt_tx: Sender<Event>,
+
+    /// Array of log sources currently active
+    log_sources: Vec<Box<dyn LogSource>>,
 }
 
 impl Commander {
@@ -45,15 +50,10 @@ impl Commander {
         Ok(false)
     }
     
-    fn process_set_tick_period(&mut self, tick: u64) -> Result<bool, anyhow::Error> {
-        self.tick_period = tick;
-        Ok(true)
-    }
-
     fn process_cmd(&mut self, cmd: Command) -> Result<bool, anyhow::Error> {
         match cmd {
             Command::Die => self.process_die(),
-            Command::SetTickPeriod(tick) => self.process_set_tick_period(tick),
+            Command::RegisterSource(log_source) => todo!(),
         }
     }
 
@@ -66,6 +66,7 @@ impl Commander {
             cmd_rx,
             cmd_tx,
             evt_tx,
+            log_sources: Vec::new(),
         };
 
         // Spawn the thread
