@@ -35,6 +35,7 @@ impl LogSource for FileSource {
     }
 
     fn set_id(&mut self, id: u32) {
+        info!("Setting id to {id} for {}", self.path.to_string_lossy());
         self.id = id;
     }
 
@@ -44,6 +45,11 @@ impl LogSource for FileSource {
         let id = self.id;
         let file = File::open(&self.path)?;
 
+        // The handle is ignored on purpose, thread management is something to improve on low
+        // priority, since for now I cannot see much risk/actions to be taken other than the ones
+        // already present:
+        // - Any potential panic stops the whole application and screams (I'm fine with it)
+        // - Issues with cmd_tx will kill the thread and a log message will be available in log file
         std::thread::spawn(move || {
             // Prepare the reader
             let mut buffered_reader = BufReader::new(file);
@@ -61,13 +67,17 @@ impl LogSource for FileSource {
                     Ok(nbytes) => {
                         if nbytes > 0 {
                             // Send the message
-                            debug!("Sending: <-- {:?} -->", out_bytes);
-                            let _ = cmd_tx.send(Command::ProcessLogSource(id, out_bytes.clone()));
+                            debug!("Sending: <-- {id} - {:?} -->", out_bytes);
+                            if let Err(e) = cmd_tx.send(Command::ProcessLogSource(id, out_bytes.clone())) {
+                                error!("Unable to send data to cmd_tx, killing thread: {e}");
+                                break;
+                            }
                             // Start another iteration quickly, no need to sleep
                             continue;
                         }
                     }
                     Err(e) => {
+                        // Best effort, no much sense in checking the `send` error as well
                         let _ = cmd_tx.send(Command::SendMessage(format!("File read error: {e}")));
                         error!("File read error <{}>", e);
                         break;
@@ -80,8 +90,8 @@ impl LogSource for FileSource {
         Ok(())
     }
 
-    fn append_bytes(&mut self, data: &mut Vec<u8>) {
-        self.storage.append(data);
+    fn append_bytes(&mut self, mut data: Vec<u8>) {
+        self.storage.append(&mut data);
     }
 
     fn take_logs(&mut self) -> Vec<String> {
@@ -97,6 +107,7 @@ impl LogSource for FileSource {
 
             processed_length += raw_line.len();
 
+            let raw_line = raw_line.trim_ascii_end();
             let line = String::from_utf8_lossy(raw_line).to_string();
             log_vec.push(line);
         }

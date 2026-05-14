@@ -1,8 +1,8 @@
-use std::{fmt::Display, io::Bytes, sync::{Arc, atomic::{AtomicBool, Ordering}, mpsc::{self, Receiver, RecvTimeoutError, Sender}}, thread, time::Duration};
+use std::{collections::HashMap, fmt::Display, sync::{Arc, atomic::{AtomicBool, Ordering}, mpsc::{self, Receiver, Sender}}, thread, time::Duration};
 use ratatui::crossterm::event::{self, Event as CrosstermEvent, KeyEvent, MouseEvent};
-use tracing::{info, span::Id};
+use tracing::{error, info};
 
-use crate::log_source::{self, LogSource};
+use crate::log_source::LogSource;
 
 /// Commands that can be processed by Commander
 pub enum Command {
@@ -17,6 +17,9 @@ pub enum Command {
 
     /// Append bytes to a log source (id, bytes) and process again
     ProcessLogSource(u32, Vec<u8>),
+
+    /// Terminal event (key, mouse, resize, tick) forwarded from the event polling thread
+    TerminalEvent(Event),
 }
 
 impl Display for Command {
@@ -26,6 +29,7 @@ impl Display for Command {
             Command::RegisterSource(_) => write!(f, "RegisterSource"),
             Command::SendMessage(msg) => write!(f, "Send message - {}", msg),
             Command::ProcessLogSource(id, _) => write!(f, "ProcessLogSource for source {id}"),
+            Command::TerminalEvent(_) => write!(f, "TerminalEvent"),
         }
     }
 }
@@ -59,7 +63,7 @@ pub struct Commander {
     evt_tx: Sender<Event>,
 
     /// Array of log sources currently active
-    log_sources: Vec<Box<dyn LogSource>>,
+    log_sources: HashMap<u32, Box<dyn LogSource>>,
 
     /// Log source counter, used as ID for newly registered Log Sources
     log_source_counter: u32,
@@ -69,7 +73,6 @@ pub struct Commander {
 }
 
 impl Commander {
-
     /// Stop further execution 
     fn process_die(&mut self) -> Result<bool, anyhow::Error> {
         Ok(false)
@@ -79,11 +82,12 @@ impl Commander {
     fn process_register_source(&mut self, mut source: Box<dyn LogSource>) -> Result<bool, anyhow::Error> {
         // Set the ID
         source.set_id(self.log_source_counter);
-        self.log_source_counter += 1;
 
         // Initialize it
         source.start(self.terminate.clone(), self.cmd_tx.clone())?;
-        self.log_sources.push(source);
+        self.log_sources.insert(self.log_source_counter, source);
+
+        self.log_source_counter += 1;
 
         Ok(true)
     }
@@ -93,8 +97,29 @@ impl Commander {
         Ok(true)
     }
 
-    fn process_append_bytes(&self, id: u32, bytes: Vec<u8>) -> Result<bool, anyhow::Error> {
+    fn process_append_bytes(&mut self, id: u32, bytes: Vec<u8>) -> Result<bool, anyhow::Error> {
         info!("Processing bytes for source {id}: {:?}", bytes);
+
+        // Validate the key and get an ergonomic reference
+        if !self.log_sources.contains_key(&id) {
+            error!("Source with key {id} does not exist!");
+            return Ok(true); //TODO: Better error handling
+        }
+        let source = self.log_sources.get_mut(&id).expect("Impossible");
+
+        // Store the data
+        source.append_bytes(bytes);
+
+        // Process it
+        for log in source.take_logs() {
+            info!("{log}");
+        }
+
+        Ok(true)
+    }
+
+    fn process_terminal_event(&self, evt: Event) -> Result<bool, anyhow::Error> {
+        let _ = self.evt_tx.send(evt);
         Ok(true)
     }
     
@@ -105,6 +130,7 @@ impl Commander {
             Command::RegisterSource(log_source) => self.process_register_source(log_source),
             Command::SendMessage(msg) => self.process_send_msg(msg),
             Command::ProcessLogSource(id, bytes) => self.process_append_bytes(id, bytes),
+            Command::TerminalEvent(evt) => self.process_terminal_event(evt),
         }
     }
 
@@ -115,60 +141,60 @@ impl Commander {
         let mut ctx = Commander {
             tick_period,
             cmd_rx,
-            cmd_tx,
+            cmd_tx: cmd_tx.clone(),
             evt_tx,
-            log_sources: Vec::new(),
+            log_sources: HashMap::new(),
             log_source_counter: 0,
             terminate: Arc::new(AtomicBool::new(false)),
         };
 
-        // Spawn the thread
+        // Spawn the terminal event polling thread — sends events and ticks into the command channel
+        let terminate_signal = ctx.terminate.clone();
+        let event_cmd_tx = cmd_tx.clone();
+        let tick_period_ms = tick_period;
         thread::spawn(move || {
-            loop {
-                // Tick
-                ctx.evt_tx.send(Event::Tick).expect("Unable to tick");
+            while !terminate_signal.load(Ordering::Relaxed) {
+                if event::poll(Duration::from_millis(tick_period_ms)).expect("Failure to poll") {
+                    let cmd = match event::read().expect("unable to read event") {
+                        CrosstermEvent::Key(e) => Command::TerminalEvent(Event::Key(e)),
+                        CrosstermEvent::Mouse(e) => Command::TerminalEvent(Event::Mouse(e)),
+                        CrosstermEvent::Resize(w, h) => Command::TerminalEvent(Event::Resize(w, h)),
+                        _ => unimplemented!(),
+                    };
+                    let _ = event_cmd_tx.send(cmd);
+                } else {
+                    // poll timed out — emit a tick
+                    let _ = event_cmd_tx.send(Command::TerminalEvent(Event::Tick));
+                }
+            }
+        });
 
-                // Wait for command for half the period 
-                match ctx.cmd_rx.recv_timeout(Duration::from_millis(ctx.tick_period / 2)) {
-                    Ok(val) => {
-                        // Process CMD and get the boolean OK result, so far any failure is catastrophic
-                        tracing::info!("Received command {}", val);
-                        match ctx.process_cmd(val) {
+        // Spawn the commander thread
+        thread::spawn(move || {
+            while !ctx.terminate.load(Ordering::Relaxed) {
+                match ctx.cmd_rx.recv() {
+                    Ok(cmd) => {
+                        match cmd {
+                            Command::TerminalEvent(_) => (),
+                            _ => info!("Received command {}", cmd),
+                        };
+                        match ctx.process_cmd(cmd) {
                             Ok(true) => {}
                             Ok(false) => break,
                             Err(e) => { eprintln!("Failure: {e}"); break; }
                         }
                     }
-                    Err(e) => {
-                        match e {
-                            RecvTimeoutError::Timeout => (),
-                            RecvTimeoutError::Disconnected => {
-                                //TODO: Proper error handling
-                                eprintln!("Failure: {e}");
-                                break;
-                            },
-                        };
-                    },
-                };
-
-                // Poll for the other half
-                // TODO: Better error handling
-                if event::poll(Duration::from_millis(ctx.tick_period/2)).expect("Failure to poll") {
-                    match event::read().expect("unable to read event") {
-                        CrosstermEvent::Key(e) => ctx.evt_tx.send(Event::Key(e)),
-                        CrosstermEvent::Mouse(e) => ctx.evt_tx.send(Event::Mouse(e)),
-                        CrosstermEvent::Resize(w, h) => ctx.evt_tx.send(Event::Resize(w, h)),
-                        _ => unimplemented!(),
+                    Err(_) => {
+                        // All senders dropped — shut down
+                        eprintln!("Command channel disconnected");
+                        break;
                     }
-                    .expect("Failure to send event")
                 }
             }
 
-            // Let the other threads finish as well
+            // Signal all child threads to stop
             info!("Terminating the main loop");
             ctx.terminate.store(true, Ordering::Relaxed);
         });
-
-
     }
 }
