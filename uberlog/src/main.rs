@@ -2,10 +2,12 @@ mod arguments;
 mod tui;
 
 use std::io;
+use std::path::PathBuf;
 use clap::Parser;
 
 use ubercore::commander::{Command, Commander};
 use ubercore::log_source::file_source::FileSource;
+use ubercore::logging;
 
 use crate::tui::{State, Tui};
 use ratatui::backend::CrosstermBackend;
@@ -15,6 +17,10 @@ fn main() {
 
     // Parse the arguments
     let args = crate::arguments::Args::parse();
+
+    // Setup logging
+    logging::setup_logging(PathBuf::from("/tmp/uberlog.log"));
+    tracing::info!("Starting uberlog");
 
     // And start execution
     match run(args) {
@@ -38,6 +44,7 @@ pub fn run(args: crate::arguments::Args) -> Result<(), anyhow::Error> {
 
     // Process the given arguments
     for arg in args.files_in {
+        tracing::info!("Registering source - {}", arg.to_string_lossy());
         let file_source = FileSource::new(arg).expect("oh boy");
         let _ = cmd_tx.send(Command::RegisterSource(file_source));
     }

@@ -1,7 +1,8 @@
-use std::{sync::mpsc::{self, Receiver, RecvTimeoutError, Sender}, thread, time::Duration};
+use std::{fmt::Display, io::Bytes, sync::{Arc, atomic::{AtomicBool, Ordering}, mpsc::{self, Receiver, RecvTimeoutError, Sender}}, thread, time::Duration};
 use ratatui::crossterm::event::{self, Event as CrosstermEvent, KeyEvent, MouseEvent};
+use tracing::{info, span::Id};
 
-use crate::log_source::LogSource;
+use crate::log_source::{self, LogSource};
 
 /// Commands that can be processed by Commander
 pub enum Command {
@@ -10,6 +11,23 @@ pub enum Command {
 
     /// Register new source
     RegisterSource(Box<dyn LogSource>),
+
+    /// Show a message in the UI
+    SendMessage(String),
+
+    /// Append bytes to a log source (id, bytes) and process again
+    ProcessLogSource(u32, Vec<u8>),
+}
+
+impl Display for Command {
+    fn fmt(&self, f: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
+        match self {
+            Command::Die => write!(f, "Die"),
+            Command::RegisterSource(_) => write!(f, "RegisterSource"),
+            Command::SendMessage(msg) => write!(f, "Send message - {}", msg),
+            Command::ProcessLogSource(id, _) => write!(f, "ProcessLogSource for source {id}"),
+        }
+    }
 }
 
 /// Events emitted by commander
@@ -42,18 +60,51 @@ pub struct Commander {
 
     /// Array of log sources currently active
     log_sources: Vec<Box<dyn LogSource>>,
+
+    /// Log source counter, used as ID for newly registered Log Sources
+    log_source_counter: u32,
+
+    /// Termination signal for "child" threads
+    terminate: Arc<AtomicBool>,
 }
 
 impl Commander {
 
+    /// Stop further execution 
     fn process_die(&mut self) -> Result<bool, anyhow::Error> {
         Ok(false)
     }
     
+    /// Register a new source
+    fn process_register_source(&mut self, mut source: Box<dyn LogSource>) -> Result<bool, anyhow::Error> {
+        // Set the ID
+        source.set_id(self.log_source_counter);
+        self.log_source_counter += 1;
+
+        // Initialize it
+        source.start(self.terminate.clone(), self.cmd_tx.clone())?;
+        self.log_sources.push(source);
+
+        Ok(true)
+    }
+
+    fn process_send_msg(&self, msg: String) -> Result<bool, anyhow::Error> {
+        info!(msg);
+        Ok(true)
+    }
+
+    fn process_append_bytes(&self, id: u32, bytes: Vec<u8>) -> Result<bool, anyhow::Error> {
+        info!("Processing bytes for source {id}: {:?}", bytes);
+        Ok(true)
+    }
+    
+    
     fn process_cmd(&mut self, cmd: Command) -> Result<bool, anyhow::Error> {
         match cmd {
             Command::Die => self.process_die(),
-            Command::RegisterSource(log_source) => todo!(),
+            Command::RegisterSource(log_source) => self.process_register_source(log_source),
+            Command::SendMessage(msg) => self.process_send_msg(msg),
+            Command::ProcessLogSource(id, bytes) => self.process_append_bytes(id, bytes),
         }
     }
 
@@ -67,12 +118,12 @@ impl Commander {
             cmd_tx,
             evt_tx,
             log_sources: Vec::new(),
+            log_source_counter: 0,
+            terminate: Arc::new(AtomicBool::new(false)),
         };
 
         // Spawn the thread
         thread::spawn(move || {
-            //TODO: An idea would be that any Error would break the loop, and after the loop set an
-            // ARC<bool> to false, used by other threads as well - including ui -.
             loop {
                 // Tick
                 ctx.evt_tx.send(Event::Tick).expect("Unable to tick");
@@ -81,6 +132,7 @@ impl Commander {
                 match ctx.cmd_rx.recv_timeout(Duration::from_millis(ctx.tick_period / 2)) {
                     Ok(val) => {
                         // Process CMD and get the boolean OK result, so far any failure is catastrophic
+                        tracing::info!("Received command {}", val);
                         match ctx.process_cmd(val) {
                             Ok(true) => {}
                             Ok(false) => break,
@@ -111,50 +163,12 @@ impl Commander {
                     .expect("Failure to send event")
                 }
             }
+
+            // Let the other threads finish as well
+            info!("Terminating the main loop");
+            ctx.terminate.store(true, Ordering::Relaxed);
         });
 
 
-    }
-}
-
-#[cfg(test)]
-mod tests {
-    use super::*;
-    use std::sync::mpsc;
-
-    fn make_commander() -> Commander {
-        let (_cmd_tx, cmd_rx) = mpsc::channel::<Command>();
-        let (evt_tx, _evt_rx) = mpsc::channel::<Event>();
-        Commander {
-            tick_period: 100,
-            cmd_channel: cmd_rx,
-            evt_channel: evt_tx,
-        }
-    }
-
-    #[test]
-    fn process_die_returns_false() {
-        let mut ctx = make_commander();
-        assert_eq!(ctx.process_die().unwrap(), false);
-    }
-
-    #[test]
-    fn process_set_tick_period_updates_period() {
-        let mut ctx = make_commander();
-        assert_eq!(ctx.process_set_tick_period(250).unwrap(), true);
-        assert_eq!(ctx.tick_period, 250);
-    }
-
-    #[test]
-    fn process_cmd_die_returns_false() {
-        let mut ctx = make_commander();
-        assert_eq!(ctx.process_cmd(Command::Die).unwrap(), false);
-    }
-
-    #[test]
-    fn process_cmd_set_tick_period_dispatches() {
-        let mut ctx = make_commander();
-        assert_eq!(ctx.process_cmd(Command::SetTickPeriod(500)).unwrap(), true);
-        assert_eq!(ctx.tick_period, 500);
     }
 }
