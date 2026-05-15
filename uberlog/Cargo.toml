@@ -21,3 +21,4 @@ tracing-subscriber = { version = "0.3.19", features = ["env-filter"] }
 ansi-to-tui = "7.0.0"
 shell-words = "1.1.0"
 better-panic = "0.3.0"
+chrono = "0.4.44"

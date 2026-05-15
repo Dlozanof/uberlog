@@ -130,9 +130,10 @@ where
             
             match cmd {
                 Event::Tick => (),
-                Event::Key(key_event) => self.process_key(key_event.code), 
+                Event::Key(key_event) => self.process_key(key_event.code),
                 Event::Mouse(_mouse_event) => todo!(),
                 Event::Resize(_, _) => todo!(),
+                Event::AppendLog(log_message) => self.state.logs.append(log_message),
             }
         }
 

@@ -2,7 +2,7 @@ use std::{collections::HashMap, fmt::Display, sync::{Arc, atomic::{AtomicBool, O
 use ratatui::crossterm::event::{self, Event as CrosstermEvent, KeyEvent, MouseEvent};
 use tracing::{error, info};
 
-use crate::log_source::LogSource;
+use crate::{filtering::{LogFilter, LogFilterType}, log_message::LogMessage, log_source::LogSource};
 
 /// Commands that can be processed by Commander
 pub enum Command {
@@ -20,6 +20,9 @@ pub enum Command {
 
     /// Terminal event (key, mouse, resize, tick) forwarded from the event polling thread
     TerminalEvent(Event),
+
+    /// Add a new filter
+    AddFilter(LogFilter),
 }
 
 impl Display for Command {
@@ -30,6 +33,7 @@ impl Display for Command {
             Command::SendMessage(msg) => write!(f, "Send message - {}", msg),
             Command::ProcessLogSource(id, _) => write!(f, "ProcessLogSource for source {id}"),
             Command::TerminalEvent(_) => write!(f, "TerminalEvent"),
+            Command::AddFilter(_) => write!(f, "AddFilter"),
         }
     }
 }
@@ -44,13 +48,12 @@ pub enum Event {
     Mouse(MouseEvent),
     /// Terminal resize.
     Resize(u16, u16),
+    /// New log message
+    AppendLog(LogMessage),
 }
 
 /// Context holder of the uberc-suite
 pub struct Commander {
-    /// Tick period
-    tick_period: u64,
-
     /// Command receiver 
     cmd_rx: Receiver<Command>,
 
@@ -70,6 +73,12 @@ pub struct Commander {
 
     /// Termination signal for "child" threads
     terminate: Arc<AtomicBool>,
+
+    /// List of log messages
+    log_messages: Vec<String>,
+
+    /// List of filters
+    filters: Vec<LogFilter>,
 }
 
 impl Commander {
@@ -112,7 +121,13 @@ impl Commander {
 
         // Process it
         for log in source.take_logs() {
-            info!("{log}");
+            // 1 - _Always_ store it
+            self.log_messages.push(log.clone());
+            // 2 - Create the message and potentially store it
+            let log_msg = LogMessage::new(id, log.clone());
+            if let Some(filtered_msg) = self.apply_filters(log_msg) {
+                self.evt_tx.send(Event::AppendLog(filtered_msg))?;
+            }
         }
 
         Ok(true)
@@ -123,6 +138,11 @@ impl Commander {
         Ok(true)
     }
     
+    fn process_add_filter(&mut self, f: LogFilter) -> Result<bool, anyhow::Error> {
+        self.filters.push(f);
+        Ok(true)
+    }
+
     
     fn process_cmd(&mut self, cmd: Command) -> Result<bool, anyhow::Error> {
         match cmd {
@@ -131,6 +151,7 @@ impl Commander {
             Command::SendMessage(msg) => self.process_send_msg(msg),
             Command::ProcessLogSource(id, bytes) => self.process_append_bytes(id, bytes),
             Command::TerminalEvent(evt) => self.process_terminal_event(evt),
+            Command::AddFilter(log_filter) => self.process_add_filter(log_filter), 
         }
     }
 
@@ -139,13 +160,14 @@ impl Commander {
 
         // Add default values to the Commander
         let mut ctx = Commander {
-            tick_period,
             cmd_rx,
             cmd_tx: cmd_tx.clone(),
             evt_tx,
             log_sources: HashMap::new(),
             log_source_counter: 0,
             terminate: Arc::new(AtomicBool::new(false)),
+            log_messages: Vec::new(),
+            filters: Vec::new(),
         };
 
         // Spawn the terminal event polling thread — sends events and ticks into the command channel
@@ -197,4 +219,34 @@ impl Commander {
             ctx.terminate.store(true, Ordering::Relaxed);
         });
     }
+
+    /// Apply filters to a newly received log message
+    ///
+    /// If more than one style applies, keep the latest one
+    fn apply_filters(&self, mut msg: LogMessage) -> Option<LogMessage> {
+        for f in &self.filters {
+            match f.kind {
+                LogFilterType::Highlighter => {
+                    if msg.message.contains(&f.msg) {
+                        info!("MARKER: appyling style");
+                        msg.style = f.style;
+                    }
+                }
+                LogFilterType::Exclusion => {
+                    // Log message contains to-be-excluded substring
+                    if msg.message.contains(&f.msg) {
+                        return None;
+                    }
+                },
+                LogFilterType::Inclusion => {
+                    // Log message not contains to-be-excluded substring
+                    if !msg.message.contains(&f.msg) {
+                        return None;
+                    }
+                },
+            }
+        }
+        Some(msg)
+    }
+
 }

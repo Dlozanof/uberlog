@@ -104,14 +104,13 @@ impl LogSource for FileSource {
             if !raw_line.contains(&b'\n') {
                 break;
             }
-
+            // Increase counter
             processed_length += raw_line.len();
-
+            // Remove newlines and send it
             let raw_line = raw_line.trim_ascii_end();
             let line = String::from_utf8_lossy(raw_line).to_string();
             log_vec.push(line);
         }
-
         // Remove processed bytes
         self.storage.drain(0..processed_length);
 

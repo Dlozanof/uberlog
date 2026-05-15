@@ -24,7 +24,7 @@ pub fn render(state: &mut State, frame: &mut Frame) {
     // Render the current view
     match state.view {
         TuiView::Main => {
-            frame.render_widget(&state.logs, chunks[1]);
+            frame.render_widget(&mut state.logs, chunks[1]);
         }
     }
 

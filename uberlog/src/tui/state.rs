@@ -26,7 +26,6 @@ impl State {
     pub fn new(event_receiver: Receiver<Event>) -> Self {
 
         let mut l = LogList::new();
-        l.append(String::from("Test log"));
 
         State {
             view: TuiView::Main,

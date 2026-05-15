@@ -5,7 +5,9 @@ use std::io;
 use std::path::PathBuf;
 use clap::Parser;
 
+use ratatui::style::Style;
 use ubercore::commander::{Command, Commander};
+use ubercore::filtering::LogFilter;
 use ubercore::log_source::file_source::FileSource;
 use ubercore::logging;
 
@@ -41,6 +43,12 @@ pub fn run(args: crate::arguments::Args) -> Result<(), anyhow::Error> {
     let (cmd_tx, cmd_rx) = std::sync::mpsc::channel();
     let (evt_tx, evt_rx) = std::sync::mpsc::channel();
     Commander::start(cmd_rx, cmd_tx.clone(), evt_tx, 100);
+
+    let _ = cmd_tx.send(Command::AddFilter(LogFilter {
+        style: Style::new().red().on_blue(),
+        kind: ubercore::filtering::LogFilterType::Highlighter,
+        msg: String::from("Copy"),
+    }));
 
     // Process the given arguments
     for arg in args.files_in {
