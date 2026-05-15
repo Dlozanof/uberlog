@@ -1,4 +1,4 @@
-use std::{fs::File, io::{self, BufRead, BufReader}, path::{Path, PathBuf}, sync::{Arc, atomic::{AtomicBool, Ordering}, mpsc::Sender}, time::Duration};
+use std::{fs::File, io::{self, BufRead, BufReader}, path::PathBuf, sync::{Arc, atomic::{AtomicBool, Ordering}, mpsc::Sender}, time::Duration};
 
 use tracing::{debug, error, info};
 

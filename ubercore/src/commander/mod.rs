@@ -1,4 +1,4 @@
-use std::{collections::HashMap, fmt::Display, sync::{Arc, atomic::{AtomicBool, Ordering}, mpsc::{self, Receiver, Sender}}, thread, time::Duration};
+use std::{collections::HashMap, fmt::Display, sync::{Arc, atomic::{AtomicBool, Ordering}, mpsc::{Receiver, Sender}}, thread, time::Duration};
 use ratatui::crossterm::event::{self, Event as CrosstermEvent, KeyEvent, MouseEvent};
 use tracing::{debug, error, info};
 

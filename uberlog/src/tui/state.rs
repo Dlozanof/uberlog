@@ -25,7 +25,7 @@ pub struct State {
 impl State {
     pub fn new(event_receiver: Receiver<Event>) -> Self {
 
-        let mut l = LogList::new();
+        let l = LogList::new();
 
         State {
             view: TuiView::Main,
