@@ -42,12 +42,12 @@ pub fn run(args: crate::arguments::Args) -> Result<(), anyhow::Error> {
     // Startup the commander
     let (cmd_tx, cmd_rx) = std::sync::mpsc::channel();
     let (evt_tx, evt_rx) = std::sync::mpsc::channel();
-    Commander::start(cmd_rx, cmd_tx.clone(), evt_tx, 100);
+    Commander::start(cmd_rx, cmd_tx.clone(), evt_tx, 20);
 
     let _ = cmd_tx.send(Command::AddFilter(LogFilter {
         style: Style::new().red().on_blue(),
         kind: ubercore::filtering::LogFilterType::Highlighter,
-        msg: String::from("Copy"),
+        msg: String::from("a"),
     }));
 
     // Process the given arguments

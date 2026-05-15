@@ -2,6 +2,7 @@ use chrono::{DateTime, Local};
 use ratatui::style::Style;
 use std::fmt;
 
+#[derive(Debug)]
 pub struct LogMessage {
     pub timestamp: DateTime<Local>,
     pub source_id: u32,

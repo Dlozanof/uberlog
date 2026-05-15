@@ -3,6 +3,7 @@ mod ui;
 mod widgets;
 
 pub use state::*;
+use tracing::debug;
 use ubercore::commander::Event;
 use thiserror::Error as ThisError;
 
@@ -118,6 +119,16 @@ where
         // View related commands 
         match self.state.view {
             TuiView::Main => {
+                match key {
+                    // LogList related keybindings
+                    KeyCode::Up => self.state.logs.scroll_line_up(),
+                    KeyCode::PageUp => self.state.logs.scroll_page_up(),
+                    KeyCode::Down => self.state.logs.scroll_line_down(),
+                    KeyCode::PageDown => self.state.logs.scroll_page_down(),
+                    KeyCode::Char('G') => self.state.logs.scroll_to_bottom(),
+                    KeyCode::Char('g') => self.state.logs.scroll_to_top(),
+                    _ => (),
+                }
             },
         };
 
@@ -125,11 +136,11 @@ where
 
     pub fn processing_loop(&mut self) -> Result<(), TuiError> {
         while self.state.running {
-            self.draw()?;
             let cmd = self.state.next()?;
             
+            debug!("Received.. {:?}", cmd);
             match cmd {
-                Event::Tick => (),
+                Event::Tick => self.draw()?,
                 Event::Key(key_event) => self.process_key(key_event.code),
                 Event::Mouse(_mouse_event) => todo!(),
                 Event::Resize(_, _) => todo!(),

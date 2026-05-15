@@ -12,6 +12,10 @@ pub(crate) struct LogList {
     logs: Vec<LogMessage>,
     /// Number of lines scrolled up from the top.
     offset: usize,
+    /// Current heigh, used for PgUp/Dwn
+    height: usize,
+    /// Sticky
+    sticky: bool,
 }
 
 impl LogList {
@@ -19,20 +23,48 @@ impl LogList {
         LogList {
             logs: Vec::new(),
             offset: 0,
+            height: 0,
+            sticky: true,
         }
     }
 
     pub(crate) fn append(&mut self, log: LogMessage) {
         self.logs.push(log);
+        if self.sticky {
+            self.offset += 1;
+        }
     }
 
-    pub(crate) fn scroll_up(&mut self, amount: usize) {
-        self.offset = self.offset.saturating_sub(amount);
+    pub(crate) fn scroll_page_up(&mut self) {
+        self.offset = self.offset.saturating_sub(self.height);
+        self.sticky = false;
     }
 
-    pub(crate) fn scroll_down(&mut self, amount: usize) {
-        self.offset += amount;
+    pub(crate) fn scroll_page_down(&mut self) {
+        self.offset += self.height;
+        self.sticky = false;
     }
+
+    pub(crate) fn scroll_line_up(&mut self) {
+        self.offset = self.offset.saturating_sub(1);
+        self.sticky = false;
+    }
+
+    pub(crate) fn scroll_line_down(&mut self) {
+        self.offset += 1;
+        self.sticky = false;
+    }
+
+    pub(crate) fn scroll_to_bottom(&mut self) {
+        self.offset = self.logs.len() - self.height;
+        self.sticky = true;
+    }
+
+    pub(crate) fn scroll_to_top(&mut self) {
+        self.offset = 0;
+        self.sticky = false;
+    }
+
 }
 
 // Note it is mutable: https://docs.rs/ratatui/latest/ratatui/widgets/index.html#mutable-references-mut-widget
@@ -54,12 +86,12 @@ impl Widget for &mut LogList {
             .style(Style::default());
 
         // Clamp offset so it never exceeds the number of available logs
-        let h = area.height.saturating_sub(2) as usize;
-        self.offset = self.offset.min(self.logs.len().saturating_sub(h));
+        self.height = area.height.saturating_sub(2) as usize;
+        self.offset = self.offset.min(self.logs.len().saturating_sub(self.height));
 
         // Only render visible lines, respecting the scroll offset
         let start = self.offset;
-        let end = (self.offset + h).min(self.logs.len());
+        let end = (self.offset + self.height).min(self.logs.len());
         let lines: Vec<Line> = self.logs[start..end]
             .iter()
             .map(|s| Line::from(s.message.as_str()).set_style(s.style))

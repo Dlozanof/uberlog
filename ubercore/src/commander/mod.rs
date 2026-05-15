@@ -1,6 +1,6 @@
 use std::{collections::HashMap, fmt::Display, sync::{Arc, atomic::{AtomicBool, Ordering}, mpsc::{self, Receiver, Sender}}, thread, time::Duration};
 use ratatui::crossterm::event::{self, Event as CrosstermEvent, KeyEvent, MouseEvent};
-use tracing::{error, info};
+use tracing::{debug, error, info};
 
 use crate::{filtering::{LogFilter, LogFilterType}, log_message::LogMessage, log_source::LogSource};
 
@@ -39,6 +39,7 @@ impl Display for Command {
 }
 
 /// Events emitted by commander
+#[derive(Debug)]
 pub enum Event {
     /// Terminal tick.
     Tick,
@@ -107,7 +108,7 @@ impl Commander {
     }
 
     fn process_append_bytes(&mut self, id: u32, bytes: Vec<u8>) -> Result<bool, anyhow::Error> {
-        info!("Processing bytes for source {id}: {:?}", bytes);
+        debug!("Processing bytes for source {id}: {:?}", bytes);
 
         // Validate the key and get an ergonomic reference
         if !self.log_sources.contains_key(&id) {
@@ -228,7 +229,6 @@ impl Commander {
             match f.kind {
                 LogFilterType::Highlighter => {
                     if msg.message.contains(&f.msg) {
-                        info!("MARKER: appyling style");
                         msg.style = f.style;
                     }
                 }
