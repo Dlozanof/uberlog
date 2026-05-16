@@ -1,9 +1,10 @@
 use ubercore::commander::{Command, Event};
 use std::sync::mpsc::{Receiver, RecvError, Sender};
-use crate::tui::widgets::{command_line::CommandLine, log_list::LogList};
+use crate::tui::widgets::{command_line::CommandLine, log_list::LogList, top_bar_filter::TopBarFilter};
 
 pub enum TuiView {
     Main,
+    Filters,
 }
 
 
@@ -19,6 +20,9 @@ pub struct State {
 
     /// Is the app running
     pub running: bool,
+
+    /// TopBar - Filters
+    pub topbar_filter: TopBarFilter,
 
     /// Log message list widget
     pub logs: LogList,
@@ -40,6 +44,7 @@ impl State {
             view: TuiView::Main,
             event_receiver,
             command_sender,
+            topbar_filter: TopBarFilter::new(),
             running: true,
             logs: l,
             command_line: CommandLine::new(),

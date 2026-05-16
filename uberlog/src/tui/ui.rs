@@ -9,6 +9,7 @@ pub fn render(state: &mut State, frame: &mut Frame) {
     // Depending on the current view allocate some lines on top
     let top_side_lines = match state.view {
         TuiView::Main => 0,
+        TuiView::Filters => state.topbar_filter.required_height(),
     };
 
     // Prepare chunks
@@ -26,14 +27,11 @@ pub fn render(state: &mut State, frame: &mut Frame) {
         TuiView::Main => {
             frame.render_widget(&mut state.logs, chunks[1]);
             frame.render_widget(&state.command_line, chunks[2]);
+        },
+        TuiView::Filters => {
+            frame.render_widget(&state.topbar_filter, chunks[0]);
+            frame.render_widget(&mut state.logs, chunks[1]);
+            frame.render_widget(&state.command_line, chunks[2]);
         }
     }
-
-    //   // And Status line
-    //   let text_to_print = match app.command_parser.is_idle() {
-    //       true => app.message.clone(),
-    //       false => app.command_parser.get_parsed_cmd(),
-    //   };
-    //   let status_line = Paragraph::new(Line::from(text_to_print)).block(Block::default());
-    //   frame.render_widget(status_line, chunks[2]);
 }

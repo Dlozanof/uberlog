@@ -126,11 +126,6 @@ where
             return;
         }
         
-        // Global commands
-        if key == KeyCode::Char('q') {
-            self.state.running = false;
-        }
-
         // View related commands 
         match self.state.view {
             TuiView::Main => {
@@ -147,11 +142,27 @@ where
                         self.state.input_mode = true;
                         self.state.command_line.append_char(':');
                     },
+                    // Enter Filter view
+                    KeyCode::Char('F') => self.state.view = TuiView::Filters,
                     _ => (),
                 }
             },
+            TuiView::Filters => {
+                match key {
+                    // Select a filter
+                    KeyCode::Up => self.state.topbar_filter.up(),
+                    KeyCode::Down => self.state.topbar_filter.down(),
+                    // Go back
+                    KeyCode::Esc | KeyCode::Char('q') => self.state.view = TuiView::Main,
+                    _ => (),
+                }
+            }
         };
 
+        // Quit
+        if key == KeyCode::Char('q') {
+            self.state.running = false;
+        }
     }
 
     pub fn processing_loop(&mut self) -> Result<(), TuiError> {
@@ -165,6 +176,7 @@ where
                 Event::Mouse(_mouse_event) => todo!(),
                 Event::Resize(_, _) => todo!(),
                 Event::AppendLog(log_message) => self.state.logs.append(log_message),
+                Event::RefreshFilters(log_filters) => self.state.topbar_filter.set_filters(log_filters),
             }
         }
 

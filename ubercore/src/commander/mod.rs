@@ -57,6 +57,8 @@ pub enum Event {
     Resize(u16, u16),
     /// New log message
     AppendLog(LogMessage),
+    // Refresh filters
+    RefreshFilters(Vec<LogFilter>),
 }
 
 /// Context holder of the uberc-suite
@@ -158,7 +160,7 @@ impl Commander {
                     Ok(cmd) => {
                         match cmd {
                             Command::TerminalEvent(_) => (),
-                            _ => info!("Received command {}", cmd),
+                            _ => debug!("Received command {}", cmd),
                         };
                         match self.process_cmd(cmd) {
                             Ok(_) => {}
@@ -284,6 +286,7 @@ impl Commander {
     
     fn process_add_filter(&mut self, f: LogFilter) -> ProcessResult {
         self.filters.push(f);
+        self.evt_tx.send(Event::RefreshFilters(self.filters.clone()))?;
         Ok(())
     }
 

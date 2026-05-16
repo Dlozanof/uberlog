@@ -56,6 +56,11 @@ pub fn run(args: crate::arguments::Args) -> Result<(), anyhow::Error> {
         kind: ubercore::filtering::LogFilterType::Highlighter,
         msg: String::from("a"),
     }));
+    let _ = cmd_tx.send(Command::AddFilter(LogFilter {
+        style: Style::new().red().on_blue(),
+        kind: ubercore::filtering::LogFilterType::Highlighter,
+        msg: String::from("a"),
+    }));
 
     // Process the given arguments
     for arg in args.files_in {
