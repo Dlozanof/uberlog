@@ -137,7 +137,7 @@ mod tests {
 
         let logs = source.take_logs();
 
-        assert_eq!(logs, vec!["hello\n", "world\n"]);
+        assert_eq!(logs, vec!["hello", "world"]);
     }
 
     #[test]
@@ -147,7 +147,7 @@ mod tests {
 
         let logs = source.take_logs();
 
-        assert_eq!(logs, vec!["hello\n"]);
+        assert_eq!(logs, vec!["hello"]);
         assert_eq!(source.storage, b"partial");
     }
 
@@ -187,11 +187,11 @@ mod tests {
         source.storage.extend_from_slice(b"line one\nline t");
 
         let first = source.take_logs();
-        assert_eq!(first, vec!["line one\n"]);
+        assert_eq!(first, vec!["line one"]);
 
         source.storage.extend_from_slice(b"wo\n");
 
         let second = source.take_logs();
-        assert_eq!(second, vec!["line two\n"]);
+        assert_eq!(second, vec!["line two"]);
     }
 }

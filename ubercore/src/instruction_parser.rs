@@ -85,3 +85,120 @@ impl InstructionParser {
     }
 
 }
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+    use std::sync::mpsc;
+
+    fn noop_callback(_tx: &Sender<Command>, _args: &[String]) -> ParserResult {
+        Ok(())
+    }
+
+    fn error_callback(_tx: &Sender<Command>, _args: &[String]) -> ParserResult {
+        Err(ParserError::CallbackError(anyhow::anyhow!("callback error")))
+    }
+
+    fn make_parser() -> InstructionParser {
+        InstructionParser::new(HashMap::new())
+    }
+
+    // register_instruction
+
+    #[test]
+    fn register_instruction_succeeds() {
+        let mut parser = make_parser();
+        assert!(parser.register_instruction("foo", noop_callback).is_ok());
+    }
+
+    #[test]
+    fn register_instruction_duplicate_returns_error() {
+        let mut parser = make_parser();
+        parser.register_instruction("foo", noop_callback).unwrap();
+        let result = parser.register_instruction("foo", noop_callback);
+        assert!(matches!(result, Err(ParserError::InstructionRegistered(cmd)) if cmd == "foo"));
+    }
+
+    // execute
+
+    #[test]
+    fn execute_calls_registered_instruction() {
+        let mut parser = make_parser();
+        parser.register_instruction("foo", noop_callback).unwrap();
+        let (tx, _rx) = mpsc::channel();
+        assert!(parser.execute(tx, "foo").is_ok());
+    }
+
+    #[test]
+    fn execute_passes_args_to_callback() {
+        fn capture_callback(_tx: &Sender<Command>, args: &[String]) -> ParserResult {
+            assert_eq!(args, &["bar", "baz"]);
+            Ok(())
+        }
+        let mut parser = make_parser();
+        parser.register_instruction("foo", capture_callback).unwrap();
+        let (tx, _rx) = mpsc::channel();
+        assert!(parser.execute(tx, "foo bar baz").is_ok());
+    }
+
+    #[test]
+    fn execute_unknown_instruction_returns_error() {
+        let parser = make_parser();
+        let (tx, _rx) = mpsc::channel();
+        let result = parser.execute(tx, "unknown");
+        assert!(matches!(result, Err(ParserError::InstructionDoesNotExist(cmd)) if cmd == "unknown"));
+    }
+
+    #[test]
+    fn execute_propagates_callback_error() {
+        let mut parser = make_parser();
+        parser.register_instruction("fail", error_callback).unwrap();
+        let (tx, _rx) = mpsc::channel();
+        assert!(matches!(parser.execute(tx, "fail"), Err(ParserError::CallbackError(_))));
+    }
+
+    #[test]
+    fn execute_with_invalid_quoting_returns_parse_error() {
+        let parser = make_parser();
+        let (tx, _rx) = mpsc::channel();
+        // Unterminated quote causes shlex::split to return None
+        let result = parser.execute(tx, "foo \"unterminated");
+        assert!(matches!(result, Err(ParserError::StringParsingError)));
+    }
+
+    // apply_aliases (tested via execute)
+
+    #[test]
+    fn execute_expands_alias() {
+        let mut aliases = HashMap::new();
+        aliases.insert("f".to_string(), "foo".to_string());
+        let mut parser = InstructionParser::new(aliases);
+        parser.register_instruction("foo", noop_callback).unwrap();
+        let (tx, _rx) = mpsc::channel();
+        assert!(parser.execute(tx, "f").is_ok());
+    }
+
+    #[test]
+    fn execute_expands_alias_with_args() {
+        fn capture_callback(_tx: &Sender<Command>, args: &[String]) -> ParserResult {
+            assert_eq!(args, &["extra", "user_arg"]);
+            Ok(())
+        }
+        let mut aliases = HashMap::new();
+        aliases.insert("f".to_string(), "foo extra".to_string());
+        let mut parser = InstructionParser::new(aliases);
+        parser.register_instruction("foo", capture_callback).unwrap();
+        let (tx, _rx) = mpsc::channel();
+        assert!(parser.execute(tx, "f user_arg").is_ok());
+    }
+
+    #[test]
+    fn execute_invalid_alias_returns_error() {
+        let mut aliases = HashMap::new();
+        aliases.insert("f".to_string(), "\"bad alias".to_string());
+        let parser = InstructionParser::new(aliases);
+        let (tx, _rx) = mpsc::channel();
+        let result = parser.execute(tx, "f");
+        assert!(matches!(result, Err(ParserError::AliasParsingError(_))));
+    }
+}
