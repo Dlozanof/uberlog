@@ -4,3 +4,4 @@ pub mod log_source;
 pub mod logging;
 pub mod log_message;
 pub mod filtering;
+pub mod instruction_parser;

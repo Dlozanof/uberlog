@@ -2024,6 +2024,7 @@ dependencies = [
  "anyhow",
  "chrono",
  "ratatui 0.30.0",
+ "shlex",
  "thiserror 2.0.18",
  "tracing",
  "tracing-subscriber",
