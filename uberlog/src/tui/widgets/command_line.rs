@@ -11,12 +11,16 @@ pub(crate) struct CommandLine {
 impl CommandLine {
     pub(crate) fn new() -> Self {
         CommandLine {
-            instruction: String::from("hello"),
+            instruction: String::new(),
         }
     }
 
     pub(crate) fn append_char(&mut self, c: char) {
         self.instruction.push(c);
+    }
+
+    pub(crate) fn delete_char(&mut self) {
+        self.instruction.pop();
     }
 
     pub(crate) fn take_instruction(&mut self) -> String {

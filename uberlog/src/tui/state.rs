@@ -1,5 +1,5 @@
-use ubercore::commander::Event;
-use std::sync::mpsc::{Receiver, RecvError};
+use ubercore::commander::{Command, Event};
+use std::sync::mpsc::{Receiver, RecvError, Sender};
 use crate::tui::widgets::{command_line::CommandLine, log_list::LogList};
 
 pub enum TuiView {
@@ -14,6 +14,9 @@ pub struct State {
     /// Receiver for events
     pub event_receiver: Receiver<Event>,
 
+    /// Sender of commands
+    pub command_sender: Sender<Command>,
+
     /// Is the app running
     pub running: bool,
 
@@ -23,19 +26,24 @@ pub struct State {
     /// Command line
     pub command_line: CommandLine,
 
+    /// Input mode, determines if user is writing an instruction
+    pub input_mode: bool,
+
 }
 
 impl State {
-    pub fn new(event_receiver: Receiver<Event>) -> Self {
+    pub fn new(event_receiver: Receiver<Event>, command_sender: Sender<Command>) -> Self {
 
         let l = LogList::new();
 
         State {
             view: TuiView::Main,
             event_receiver,
+            command_sender,
             running: true,
             logs: l,
             command_line: CommandLine::new(),
+            input_mode: false,
         }
     }
 

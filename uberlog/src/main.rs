@@ -65,7 +65,7 @@ pub fn run(args: crate::arguments::Args) -> Result<(), anyhow::Error> {
     }
 
     // Prepare the state
-    let state = State::new(evt_rx);
+    let state = State::new(evt_rx, cmd_tx);
 
     // Initialize the terminal user interface.
     let backend = CrosstermBackend::new(io::stdout());

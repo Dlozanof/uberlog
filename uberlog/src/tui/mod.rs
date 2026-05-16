@@ -3,8 +3,8 @@ mod ui;
 mod widgets;
 
 pub use state::*;
-use tracing::debug;
-use ubercore::commander::Event;
+use tracing::{debug, error};
+use ubercore::commander::{Command, Event};
 use thiserror::Error as ThisError;
 
 use ratatui::backend::{Backend, CrosstermBackend};
@@ -109,7 +109,22 @@ where
     /// - View related commands
     fn process_key(&mut self, key: KeyCode) {
 
-        // Input mode (TODO)
+        // Input mode
+        if self.state.input_mode {
+            match key {
+                KeyCode::Char(c) => self.state.command_line.append_char(c),
+                KeyCode::Backspace => self.state.command_line.delete_char(),
+                KeyCode::Enter => {
+                    let instruction = self.state.command_line.take_instruction();
+                    if let Err(e) = self.state.command_sender.send(Command::ProcessInstruction(instruction)) {
+                        error!("Channel error: {e}");
+                    }
+                    self.state.input_mode = false;
+                },
+                _ => (),
+            }
+            return;
+        }
         
         // Global commands
         if key == KeyCode::Char('q') {
@@ -127,6 +142,11 @@ where
                     KeyCode::PageDown => self.state.logs.scroll_page_down(),
                     KeyCode::Char('G') => self.state.logs.scroll_to_bottom(),
                     KeyCode::Char('g') => self.state.logs.scroll_to_top(),
+                    // Enter input mode
+                    KeyCode::Char(':') => {
+                        self.state.input_mode = true;
+                        self.state.command_line.append_char(':');
+                    },
                     _ => (),
                 }
             },
