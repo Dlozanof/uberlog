@@ -14,10 +14,10 @@ pub struct FileSource {
 }
 
 impl FileSource {
-    pub fn new(path: PathBuf) -> Result<Box<dyn LogSource>, io::ErrorKind> {
+    pub fn new(path: PathBuf) -> Result<Box<dyn LogSource>, anyhow::Error> {
         // Early return if the path does not exist
         if !path.exists() {
-            return Err(io::ErrorKind::NotFound);
+            return Err(anyhow::anyhow!("Unable to find file"));
         }
 
         // Return the pointer to the context

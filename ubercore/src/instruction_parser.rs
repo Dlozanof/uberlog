@@ -15,8 +15,8 @@ pub enum ParserError {
     CallbackError(#[from] anyhow::Error),
 }
 
-type ParserResult = Result<(), ParserError>;
-type InstructionCallback = fn(&Sender<Command>, &[String]) -> ParserResult;
+pub type ParserResult = Result<(), ParserError>;
+pub type InstructionCallback = fn(&Sender<Command>, &[String]) -> ParserResult;
 
 
 pub(crate) struct InstructionParser {

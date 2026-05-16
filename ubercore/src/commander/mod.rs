@@ -2,7 +2,7 @@ use std::{collections::HashMap, fmt::Display, sync::{Arc, atomic::{AtomicBool, O
 use ratatui::crossterm::event::{self, Event as CrosstermEvent, KeyEvent, MouseEvent};
 use tracing::{debug, error, info};
 
-use crate::{filtering::{LogFilter, LogFilterType}, log_message::LogMessage, log_source::LogSource};
+use crate::{filtering::{LogFilter, LogFilterType}, instruction_parser::{InstructionCallback, InstructionParser}, log_message::LogMessage, log_source::LogSource};
 
 /// Commands that can be processed by Commander
 pub enum Command {
@@ -80,9 +80,124 @@ pub struct Commander {
 
     /// List of filters
     filters: Vec<LogFilter>,
+
+    /// Instruction parser
+    instruction_parser: InstructionParser,
 }
 
 impl Commander {
+    pub fn new(cmd_rx: Receiver<Command>, cmd_tx: Sender<Command>, evt_tx: Sender<Event>, aliases: HashMap<String, String>) -> Self {
+        Commander {
+            cmd_rx,
+            cmd_tx: cmd_tx.clone(),
+            evt_tx,
+            log_sources: HashMap::new(),
+            log_source_counter: 0,
+            terminate: Arc::new(AtomicBool::new(false)),
+            log_messages: Vec::new(),
+            filters: Vec::new(),
+            instruction_parser: InstructionParser::new(aliases),
+        }
+    }
+
+    pub fn register_instructions(&mut self, instructions: Vec<(impl Into<String>, InstructionCallback)>) -> Result<(), anyhow::Error>{
+        for (opcode, cb) in instructions { 
+            self.instruction_parser.register_instruction(opcode, cb)?;
+        }
+        Ok(())
+    }
+
+    /// Consume the instance into the thread 
+    pub fn start(mut self) {
+        // Spawn the terminal event polling thread — sends events and ticks into the command channel
+        let terminate_signal = self.terminate.clone();
+        let event_cmd_tx = self.cmd_tx.clone();
+        let tick_period_ms = 20;
+        thread::spawn(move || {
+            while !terminate_signal.load(Ordering::Relaxed) {
+                if event::poll(Duration::from_millis(tick_period_ms)).expect("Failure to poll") {
+                    let cmd = match event::read().expect("unable to read event") {
+                        CrosstermEvent::Key(e) => Command::TerminalEvent(Event::Key(e)),
+                        CrosstermEvent::Mouse(e) => Command::TerminalEvent(Event::Mouse(e)),
+                        CrosstermEvent::Resize(w, h) => Command::TerminalEvent(Event::Resize(w, h)),
+                        _ => unimplemented!(),
+                    };
+                    let _ = event_cmd_tx.send(cmd);
+                } else {
+                    // poll timed out — emit a tick
+                    let _ = event_cmd_tx.send(Command::TerminalEvent(Event::Tick));
+                }
+            }
+        });
+
+        // Spawn the commander thread
+        thread::spawn(move || {
+            while !self.terminate.load(Ordering::Relaxed) {
+                match self.cmd_rx.recv() {
+                    Ok(cmd) => {
+                        match cmd {
+                            Command::TerminalEvent(_) => (),
+                            _ => info!("Received command {}", cmd),
+                        };
+                        match self.process_cmd(cmd) {
+                            Ok(true) => {}
+                            Ok(false) => break,
+                            Err(e) => { eprintln!("Failure: {e}"); break; }
+                        }
+                    }
+                    Err(_) => {
+                        // All senders dropped — shut down
+                        eprintln!("Command channel disconnected");
+                        break;
+                    }
+                }
+            }
+
+            // Signal all child threads to stop
+            info!("Terminating the main loop");
+            self.terminate.store(true, Ordering::Relaxed);
+        });
+    }
+
+    fn process_cmd(&mut self, cmd: Command) -> Result<bool, anyhow::Error> {
+        match cmd {
+            Command::Die => self.process_die(),
+            Command::RegisterSource(log_source) => self.process_register_source(log_source),
+            Command::SendMessage(msg) => self.process_send_msg(msg),
+            Command::ProcessLogSource(id, bytes) => self.process_append_bytes(id, bytes),
+            Command::TerminalEvent(evt) => self.process_terminal_event(evt),
+            Command::AddFilter(log_filter) => self.process_add_filter(log_filter), 
+        }
+    }
+
+    /// Apply filters to a newly received log message
+    ///
+    /// If more than one style applies, keep the latest one
+    fn apply_filters(&self, mut msg: LogMessage) -> Option<LogMessage> {
+        for f in &self.filters {
+            match f.kind {
+                LogFilterType::Highlighter => {
+                    if msg.message.contains(&f.msg) {
+                        msg.style = f.style;
+                    }
+                }
+                LogFilterType::Exclusion => {
+                    // Log message contains to-be-excluded substring
+                    if msg.message.contains(&f.msg) {
+                        return None;
+                    }
+                },
+                LogFilterType::Inclusion => {
+                    // Log message not contains to-be-excluded substring
+                    if !msg.message.contains(&f.msg) {
+                        return None;
+                    }
+                },
+            }
+        }
+        Some(msg)
+    }
+
     /// Stop further execution 
     fn process_die(&mut self) -> Result<bool, anyhow::Error> {
         Ok(false)
@@ -145,108 +260,5 @@ impl Commander {
     }
 
     
-    fn process_cmd(&mut self, cmd: Command) -> Result<bool, anyhow::Error> {
-        match cmd {
-            Command::Die => self.process_die(),
-            Command::RegisterSource(log_source) => self.process_register_source(log_source),
-            Command::SendMessage(msg) => self.process_send_msg(msg),
-            Command::ProcessLogSource(id, bytes) => self.process_append_bytes(id, bytes),
-            Command::TerminalEvent(evt) => self.process_terminal_event(evt),
-            Command::AddFilter(log_filter) => self.process_add_filter(log_filter), 
-        }
-    }
-
-    /// Create an instance and move it to the spawned thread
-    pub fn start(cmd_rx: Receiver<Command>, cmd_tx: Sender<Command>, evt_tx: Sender<Event>, tick_period: u64) {
-
-        // Add default values to the Commander
-        let mut ctx = Commander {
-            cmd_rx,
-            cmd_tx: cmd_tx.clone(),
-            evt_tx,
-            log_sources: HashMap::new(),
-            log_source_counter: 0,
-            terminate: Arc::new(AtomicBool::new(false)),
-            log_messages: Vec::new(),
-            filters: Vec::new(),
-        };
-
-        // Spawn the terminal event polling thread — sends events and ticks into the command channel
-        let terminate_signal = ctx.terminate.clone();
-        let event_cmd_tx = cmd_tx.clone();
-        let tick_period_ms = tick_period;
-        thread::spawn(move || {
-            while !terminate_signal.load(Ordering::Relaxed) {
-                if event::poll(Duration::from_millis(tick_period_ms)).expect("Failure to poll") {
-                    let cmd = match event::read().expect("unable to read event") {
-                        CrosstermEvent::Key(e) => Command::TerminalEvent(Event::Key(e)),
-                        CrosstermEvent::Mouse(e) => Command::TerminalEvent(Event::Mouse(e)),
-                        CrosstermEvent::Resize(w, h) => Command::TerminalEvent(Event::Resize(w, h)),
-                        _ => unimplemented!(),
-                    };
-                    let _ = event_cmd_tx.send(cmd);
-                } else {
-                    // poll timed out — emit a tick
-                    let _ = event_cmd_tx.send(Command::TerminalEvent(Event::Tick));
-                }
-            }
-        });
-
-        // Spawn the commander thread
-        thread::spawn(move || {
-            while !ctx.terminate.load(Ordering::Relaxed) {
-                match ctx.cmd_rx.recv() {
-                    Ok(cmd) => {
-                        match cmd {
-                            Command::TerminalEvent(_) => (),
-                            _ => info!("Received command {}", cmd),
-                        };
-                        match ctx.process_cmd(cmd) {
-                            Ok(true) => {}
-                            Ok(false) => break,
-                            Err(e) => { eprintln!("Failure: {e}"); break; }
-                        }
-                    }
-                    Err(_) => {
-                        // All senders dropped — shut down
-                        eprintln!("Command channel disconnected");
-                        break;
-                    }
-                }
-            }
-
-            // Signal all child threads to stop
-            info!("Terminating the main loop");
-            ctx.terminate.store(true, Ordering::Relaxed);
-        });
-    }
-
-    /// Apply filters to a newly received log message
-    ///
-    /// If more than one style applies, keep the latest one
-    fn apply_filters(&self, mut msg: LogMessage) -> Option<LogMessage> {
-        for f in &self.filters {
-            match f.kind {
-                LogFilterType::Highlighter => {
-                    if msg.message.contains(&f.msg) {
-                        msg.style = f.style;
-                    }
-                }
-                LogFilterType::Exclusion => {
-                    // Log message contains to-be-excluded substring
-                    if msg.message.contains(&f.msg) {
-                        return None;
-                    }
-                },
-                LogFilterType::Inclusion => {
-                    // Log message not contains to-be-excluded substring
-                    if !msg.message.contains(&f.msg) {
-                        return None;
-                    }
-                },
-            }
-        }
-        Some(msg)
-    }
 
 }

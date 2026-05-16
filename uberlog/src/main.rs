@@ -1,6 +1,8 @@
 mod arguments;
 mod tui;
+mod instructions;
 
+use std::collections::HashMap;
 use std::io;
 use std::path::PathBuf;
 use clap::Parser;
@@ -32,17 +34,22 @@ fn main() {
             std::process::exit(1)
         }
     }
-
-
-
 }
 
 pub fn run(args: crate::arguments::Args) -> Result<(), anyhow::Error> {
+    // Get alias map from the configuration file
+    let aliases = HashMap::new();
 
-    // Startup the commander
+    // Prepare communication channels
     let (cmd_tx, cmd_rx) = std::sync::mpsc::channel();
     let (evt_tx, evt_rx) = std::sync::mpsc::channel();
-    Commander::start(cmd_rx, cmd_tx.clone(), evt_tx, 20);
+
+    // Setup the commander
+    let mut commander = Commander::new(cmd_rx, cmd_tx.clone(), evt_tx, aliases);
+    commander.register_instructions(instructions::get_instructions())?;
+    
+    // And start it
+    commander.start();
 
     let _ = cmd_tx.send(Command::AddFilter(LogFilter {
         style: Style::new().red().on_blue(),
