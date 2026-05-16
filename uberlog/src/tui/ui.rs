@@ -25,6 +25,7 @@ pub fn render(state: &mut State, frame: &mut Frame) {
     match state.view {
         TuiView::Main => {
             frame.render_widget(&mut state.logs, chunks[1]);
+            frame.render_widget(&state.command_line, chunks[2]);
         }
     }
 

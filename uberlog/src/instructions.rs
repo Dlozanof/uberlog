@@ -5,7 +5,7 @@ use ubercore::{commander::Command, instruction_parser::{InstructionCallback, Par
 
 pub(crate) fn get_instructions() -> Vec<(&'static str, InstructionCallback)> {
     vec![
-        (":fopen", create_file_source)
+        (":in_file", create_file_source)
     ]
 }
 

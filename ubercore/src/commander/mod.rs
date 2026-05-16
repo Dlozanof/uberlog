@@ -1,8 +1,10 @@
-use std::{collections::HashMap, fmt::Display, sync::{Arc, atomic::{AtomicBool, Ordering}, mpsc::{Receiver, Sender}}, thread, time::Duration};
+use std::{collections::HashMap, fmt::Display, sync::{Arc, atomic::{AtomicBool, Ordering}, mpsc::{Receiver, SendError, Sender}}, thread, time::Duration};
+
 use ratatui::crossterm::event::{self, Event as CrosstermEvent, KeyEvent, MouseEvent};
 use tracing::{debug, error, info};
 
-use crate::{filtering::{LogFilter, LogFilterType}, instruction_parser::{InstructionCallback, InstructionParser}, log_message::LogMessage, log_source::LogSource};
+use crate::{filtering::{LogFilter, LogFilterType}, instruction_parser::{InstructionCallback, InstructionParser, ParserError}, log_message::LogMessage, log_source::LogSource};
+
 
 /// Commands that can be processed by Commander
 pub enum Command {
@@ -23,6 +25,9 @@ pub enum Command {
 
     /// Add a new filter
     AddFilter(LogFilter),
+
+    /// Received an instruction
+    ProcessInstruction(String),
 }
 
 impl Display for Command {
@@ -34,6 +39,7 @@ impl Display for Command {
             Command::ProcessLogSource(id, _) => write!(f, "ProcessLogSource for source {id}"),
             Command::TerminalEvent(_) => write!(f, "TerminalEvent"),
             Command::AddFilter(_) => write!(f, "AddFilter"),
+            Command::ProcessInstruction(_) => write!(f, "ProcessInstruction"),
         }
     }
 }
@@ -85,6 +91,21 @@ pub struct Commander {
     instruction_parser: InstructionParser,
 }
 
+#[derive(Debug, thiserror::Error)]
+pub enum ProcessError {
+    #[error("Channel send error")]
+    SendError,
+}
+
+impl<T> From<SendError<T>> for ProcessError {
+    fn from(_: SendError<T>) -> Self {
+        ProcessError::SendError
+    }
+}
+
+type ProcessResult = Result<(), ProcessError>;
+
+
 impl Commander {
     pub fn new(cmd_rx: Receiver<Command>, cmd_tx: Sender<Command>, evt_tx: Sender<Event>, aliases: HashMap<String, String>) -> Self {
         Commander {
@@ -100,7 +121,7 @@ impl Commander {
         }
     }
 
-    pub fn register_instructions(&mut self, instructions: Vec<(impl Into<String>, InstructionCallback)>) -> Result<(), anyhow::Error>{
+    pub fn register_instructions(&mut self, instructions: Vec<(impl Into<String>, InstructionCallback)>) -> Result<(), ParserError> {
         for (opcode, cb) in instructions { 
             self.instruction_parser.register_instruction(opcode, cb)?;
         }
@@ -140,8 +161,7 @@ impl Commander {
                             _ => info!("Received command {}", cmd),
                         };
                         match self.process_cmd(cmd) {
-                            Ok(true) => {}
-                            Ok(false) => break,
+                            Ok(_) => {}
                             Err(e) => { eprintln!("Failure: {e}"); break; }
                         }
                     }
@@ -159,14 +179,15 @@ impl Commander {
         });
     }
 
-    fn process_cmd(&mut self, cmd: Command) -> Result<bool, anyhow::Error> {
+    fn process_cmd(&mut self, cmd: Command) -> ProcessResult {
         match cmd {
             Command::Die => self.process_die(),
             Command::RegisterSource(log_source) => self.process_register_source(log_source),
             Command::SendMessage(msg) => self.process_send_msg(msg),
             Command::ProcessLogSource(id, bytes) => self.process_append_bytes(id, bytes),
             Command::TerminalEvent(evt) => self.process_terminal_event(evt),
-            Command::AddFilter(log_filter) => self.process_add_filter(log_filter), 
+            Command::AddFilter(log_filter) => self.process_add_filter(log_filter),
+            Command::ProcessInstruction(s) => self.process_instruction(s),
         }
     }
 
@@ -199,36 +220,43 @@ impl Commander {
     }
 
     /// Stop further execution 
-    fn process_die(&mut self) -> Result<bool, anyhow::Error> {
-        Ok(false)
+    fn process_die(&mut self) -> ProcessResult {
+        self.terminate.store(true, Ordering::Relaxed);
+        Ok(())
     }
     
     /// Register a new source
-    fn process_register_source(&mut self, mut source: Box<dyn LogSource>) -> Result<bool, anyhow::Error> {
+    fn process_register_source(&mut self, mut source: Box<dyn LogSource>) -> ProcessResult {
         // Set the ID
         source.set_id(self.log_source_counter);
 
         // Initialize it
-        source.start(self.terminate.clone(), self.cmd_tx.clone())?;
+        match source.start(self.terminate.clone(), self.cmd_tx.clone()) {
+            Ok(_) => (),
+            Err(e) => {
+                error!("Failed to start log source {}: {e}", self.log_source_counter);
+                return Ok(());
+            }
+        }
         self.log_sources.insert(self.log_source_counter, source);
 
         self.log_source_counter += 1;
 
-        Ok(true)
+        Ok(())
     }
 
-    fn process_send_msg(&self, msg: String) -> Result<bool, anyhow::Error> {
+    fn process_send_msg(&self, msg: String) -> ProcessResult {
         info!(msg);
-        Ok(true)
+        Ok(())
     }
 
-    fn process_append_bytes(&mut self, id: u32, bytes: Vec<u8>) -> Result<bool, anyhow::Error> {
+    fn process_append_bytes(&mut self, id: u32, bytes: Vec<u8>) -> ProcessResult {
         debug!("Processing bytes for source {id}: {:?}", bytes);
 
         // Validate the key and get an ergonomic reference
         if !self.log_sources.contains_key(&id) {
             error!("Source with key {id} does not exist!");
-            return Ok(true); //TODO: Better error handling
+            return Ok(()); //TODO: Better error handling
         }
         let source = self.log_sources.get_mut(&id).expect("Impossible");
 
@@ -246,17 +274,25 @@ impl Commander {
             }
         }
 
-        Ok(true)
+        Ok(())
     }
 
-    fn process_terminal_event(&self, evt: Event) -> Result<bool, anyhow::Error> {
-        let _ = self.evt_tx.send(evt);
-        Ok(true)
+    fn process_terminal_event(&self, evt: Event) -> ProcessResult {
+        self.evt_tx.send(evt)?;
+        Ok(())
     }
     
-    fn process_add_filter(&mut self, f: LogFilter) -> Result<bool, anyhow::Error> {
+    fn process_add_filter(&mut self, f: LogFilter) -> ProcessResult {
         self.filters.push(f);
-        Ok(true)
+        Ok(())
+    }
+
+    fn process_instruction(&mut self, instruction: String) -> ProcessResult {
+        match self.instruction_parser.execute(self.cmd_tx.clone(), instruction) {
+            Ok(()) => {}
+            Err(e) => error!("Instruction error: {e}"),
+        }
+        Ok(())
     }
 
     
