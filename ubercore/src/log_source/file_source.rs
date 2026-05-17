@@ -1,23 +1,31 @@
-use std::{fs::File, io::{self, BufRead, BufReader}, path::PathBuf, sync::{Arc, atomic::{AtomicBool, Ordering}, mpsc::Sender}, time::Duration};
+use std::{fs::File, io::{BufRead, BufReader}, path::PathBuf, sync::{Arc, atomic::{AtomicBool, Ordering}, mpsc::Sender}, time::Duration};
 
 use tracing::{debug, error, info};
 
 use crate::{commander::Command, log_source::LogSource};
 
+/// A log source that tails a file, feeding new lines into the log pipeline.
 pub struct FileSource {
     /// Given by the commander
     id: u32,
-    /// Just metadata for printing in the  UI
+    /// Just metadata for printing in the UI
     path: PathBuf,
-    /// Temporary storage of no fully read lines
+    /// Temporary storage of not fully read lines
     storage: Vec<u8>,
 }
 
 impl FileSource {
+    /// Create a new `FileSource` for the given path.
+    ///
+    /// The file is not opened until [`LogSource::start`] is called, but its
+    /// existence is verified eagerly here.
+    ///
+    /// # Errors
+    /// Returns an error if the file does not exist at the time of this call.
     pub fn new(path: PathBuf) -> Result<Box<dyn LogSource>, anyhow::Error> {
         // Early return if the path does not exist
         if !path.exists() {
-            return Err(anyhow::anyhow!("Unable to find file"));
+            return Err(anyhow::anyhow!("Unable to find file: {}", path.display()));
         }
 
         // Return the pointer to the context
@@ -39,6 +47,14 @@ impl LogSource for FileSource {
         self.id = id;
     }
 
+    /// Start tailing the file in a background thread.
+    ///
+    /// Reads new bytes as they are appended and forwards them to the commander
+    /// via [`Command::ProcessLogSource`]. Sleeps briefly when no new data is
+    /// available to avoid busy-looping.
+    ///
+    /// # Errors
+    /// Returns an error if the file cannot be opened.
     fn start(&self, terminate_signal: Arc<AtomicBool>, cmd_tx: Sender<Command>) -> Result<(), anyhow::Error> {
         info!("Log source started - {}", self.path.to_string_lossy());
 
@@ -90,12 +106,17 @@ impl LogSource for FileSource {
         Ok(())
     }
 
+    /// Append raw bytes to the internal line buffer.
     fn append_bytes(&mut self, mut data: Vec<u8>) {
         self.storage.append(&mut data);
     }
 
+    /// Drain all complete lines from the internal buffer and return them as strings.
+    ///
+    /// Incomplete lines (not yet terminated by `\n`) are retained in the buffer
+    /// and will be returned in a future call once the rest of the line arrives.
     fn take_logs(&mut self) -> Vec<String> {
-        let mut log_vec: Vec<String> = Vec::new();
+        let mut log_vec = Vec::new();
 
         let mut processed_length = 0;
 
