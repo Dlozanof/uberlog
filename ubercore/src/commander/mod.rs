@@ -65,9 +65,9 @@ pub enum Event {
     Resize(u16, u16),
     /// New log message
     AppendLog(LogMessage),
-    // Refresh filters
+    /// Refresh the displayed filter list
     RefreshFilters(Vec<LogFilter>),
-    // Refresh logs
+    /// Refresh the full displayed log list
     RefreshLogs(Vec<LogMessage>),
 }
 
@@ -124,10 +124,16 @@ type ProcessResult = Result<(), ProcessError>;
 
 
 impl Commander {
+    /// Create a new `Commander`.
+    ///
+    /// * `cmd_rx` / `cmd_tx` — the two ends of the command channel. The caller
+    ///   should retain a clone of `cmd_tx` to send commands after construction.
+    /// * `evt_tx` — channel used to push [`Event`]s to the UI.
+    /// * `aliases` — alias map forwarded to the [`InstructionParser`].
     pub fn new(cmd_rx: Receiver<Command>, cmd_tx: Sender<Command>, evt_tx: Sender<Event>, aliases: HashMap<String, String>) -> Self {
         Commander {
             cmd_rx,
-            cmd_tx: cmd_tx.clone(),
+            cmd_tx,
             evt_tx,
             log_sources: HashMap::new(),
             log_source_counter: 0,
@@ -139,6 +145,11 @@ impl Commander {
         }
     }
 
+    /// Register a batch of instructions with the internal [`InstructionParser`].
+    ///
+    /// # Errors
+    /// Returns [`ParserError::InstructionRegistered`] if any instruction name
+    /// has already been registered.
     pub fn register_instructions(&mut self, instructions: Vec<(impl Into<String>, InstructionCallback)>) -> Result<(), ParserError> {
         for (opcode, cb) in instructions { 
             self.instruction_parser.register_instruction(opcode, cb)?;
@@ -159,7 +170,7 @@ impl Commander {
                         CrosstermEvent::Key(e) => Command::TerminalEvent(Event::Key(e)),
                         CrosstermEvent::Mouse(e) => Command::TerminalEvent(Event::Mouse(e)),
                         CrosstermEvent::Resize(w, h) => Command::TerminalEvent(Event::Resize(w, h)),
-                        _ => unimplemented!(),
+                        _ => continue,
                     };
                     let _ = event_cmd_tx.send(cmd);
                 } else {
@@ -180,12 +191,12 @@ impl Commander {
                         };
                         match self.process_cmd(cmd) {
                             Ok(_) => {}
-                            Err(e) => { eprintln!("Failure: {e}"); break; }
+                            Err(e) => { error!("Failure: {e}"); break; }
                         }
                     }
                     Err(_) => {
                         // All senders dropped — shut down
-                        eprintln!("Command channel disconnected");
+                        error!("Command channel disconnected");
                         break;
                     }
                 }
@@ -289,11 +300,10 @@ impl Commander {
         debug!("Processing bytes for source {id}: {:?}", bytes);
 
         // Validate the key and get an ergonomic reference
-        if !self.log_sources.contains_key(&id) {
+        let Some(source) = self.log_sources.get_mut(&id) else {
             error!("Source with key {id} does not exist!");
-            return Ok(()); //TODO: Better error handling
-        }
-        let source = self.log_sources.get_mut(&id).expect("Impossible");
+            return Ok(());
+        };
 
         // Store the data
         source.append_bytes(bytes);
@@ -301,7 +311,7 @@ impl Commander {
         // Process it
         for log in source.take_logs() {
             // Store raw LogMessage
-            let log_msg = LogMessage::new(id, log.clone());
+            let log_msg = LogMessage::new(id, log);
             // Send it to all sinks
             for sink in &self.log_sinks {
                 if let Err(e) = sink.write_message(log_msg.message.as_str()) {
@@ -336,7 +346,7 @@ impl Commander {
 
     fn process_remove_filter(&mut self, idx: usize) -> ProcessResult {
         // Remove the filter
-        if idx > self.filters.len() {
+        if idx >= self.filters.len() {
             return Err(ProcessError::FilterOutOfBounds(idx));
         }
         let _ = self.filters.remove(idx);
