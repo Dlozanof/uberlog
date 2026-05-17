@@ -4,25 +4,29 @@ use anyhow::anyhow;
 use ratatui::style::{Color, Style};
 use ubercore::{commander::Command, filtering::{LogFilter, LogFilterType}, instruction_parser::{ParserError, ParserResult}};
 
-/// Add a new highlight filter
+/// Add a new highlight filter.
+/// Matching lines will be rendered with the specified foreground color.
 ///
-/// args[0] color
-/// args[1] substring
+/// # Arguments
+/// * `args[0]` - Color name or hex value (e.g. `"red"`, `"#ff0000"`)
+/// * `args[1]` - Substring to match
+///
+/// # Errors
+/// Returns [`ParserError::CallbackError`] if the wrong number of arguments
+/// is provided, the color string is invalid, or the command channel is closed.
 pub(crate) fn add_highlight_filter(cmd_tx: &Sender<Command>, args: &[String]) -> ParserResult {
     // Bound check
     if args.len() != 2 {
         return Err(ParserError::CallbackError(anyhow!("Expected (color) (substring)")));
     }
     // Get the color
-    let color = Color::from_str(args[0].as_str());
-    if color.is_err() {
-        return Err(ParserError::CallbackError(anyhow!("Unable to parse color: {}", args[0].clone())));
-    }
-    let color = color.unwrap();
+    let color = Color::from_str(args[0].as_str())
+        .map_err(|e| ParserError::CallbackError(anyhow!("Unable to parse color {}: {e}", args[0])))?;
+
     // Create the filter
     let filter = LogFilter {
         kind: LogFilterType::Highlighter,
-        substring: String::from(&args[1]),
+        substring: args[1].to_string(),
         style: Style::default().fg(color),
     };
     // Send it to the commander
@@ -33,9 +37,15 @@ pub(crate) fn add_highlight_filter(cmd_tx: &Sender<Command>, args: &[String]) ->
     Ok(())
 }
 
-/// Add a new include filter
+/// Add a new include filter.
+/// Only lines containing the specified substring will be shown.
 ///
-/// args[0] substring that must be present
+/// # Arguments
+/// * `args[0]` - Substring that must be present in a line for it to be displayed
+///
+/// # Errors
+/// Returns [`ParserError::CallbackError`] if the wrong number of arguments
+/// is provided or the command channel is closed.
 pub(crate) fn add_include_filter(cmd_tx: &Sender<Command>, args: &[String]) -> ParserResult {
     // Bound check
     if args.len() != 1 {
@@ -44,7 +54,7 @@ pub(crate) fn add_include_filter(cmd_tx: &Sender<Command>, args: &[String]) -> P
     // Create the filter
     let filter = LogFilter {
         kind: LogFilterType::Inclusion,
-        substring: String::from(&args[0]),
+        substring: args[0].to_string(),
         style: Style::default(),
     };
     // Send it to the commander
@@ -55,9 +65,15 @@ pub(crate) fn add_include_filter(cmd_tx: &Sender<Command>, args: &[String]) -> P
     Ok(())
 }
 
-/// Add a new exclude filter
+/// Add a new exclude filter.
+/// Lines containing the specified substring will be hidden from the output.
 ///
-/// args[0] substring that must NOT be present
+/// # Arguments
+/// * `args[0]` - Substring that must NOT be present in a line for it to be displayed
+///
+/// # Errors
+/// Returns [`ParserError::CallbackError`] if the wrong number of arguments
+/// is provided or the command channel is closed.
 pub(crate) fn add_exclude_filter(cmd_tx: &Sender<Command>, args: &[String]) -> ParserResult {
     // Bound check
     if args.len() != 1 {
@@ -66,7 +82,7 @@ pub(crate) fn add_exclude_filter(cmd_tx: &Sender<Command>, args: &[String]) -> P
     // Create the filter
     let filter = LogFilter {
         kind: LogFilterType::Exclusion,
-        substring: String::from(&args[0]),
+        substring: args[0].to_string(),
         style: Style::default(),
     };
     // Send it to the commander

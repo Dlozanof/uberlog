@@ -7,9 +7,7 @@ use std::io;
 use std::path::PathBuf;
 use clap::Parser;
 
-use ratatui::style::Style;
 use ubercore::commander::{Command, Commander};
-use ubercore::filtering::LogFilter;
 use ubercore::log_sink::file_sink::FileSink;
 use ubercore::log_source::file_source::FileSource;
 use ubercore::logging;
