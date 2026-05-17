@@ -3,13 +3,13 @@
 An opinionated log viewer. If you want to jump straight in just install it and do:
 
 ```
-uberlog --file $whatever_file_you_want_to_read
+uberlog --in-file $whatever_file_you_want_to_read
 ```
 
 And start filtering/highlighting away:
 
-* `:filter highlight yellow "string"`
-* `:filter include "other string"`
+* `:fh yellow "string"`
+* `:fi "other string"`
 
 Push `F` to see the filter list and `d`elete them if you want.
 
@@ -29,7 +29,7 @@ And have your binary available in `$HOME/.cargo/bin/uberlog`. From this point yo
 
 ## Concepts
 
-**Log source**: Anything that can output text lines, most likely logs. This includes files (behaves like `tail -f`), serial ports or even RTT.
+**Log source**: Anything that can output text lines, most likely logs. This includes files (behaves like `tail -i`), serial ports or even RTT.
 
 **Commands**: `uberlog` uses vim-like behavior, use colon to start writing a command.
 
@@ -40,15 +40,15 @@ And have your binary available in `$HOME/.cargo/bin/uberlog`. From this point yo
 ```
 cat $file | uberlog
 # Or
-uberlog -f $file
+uberlog -i $file
 ```
 
-### Layer on top of `tail -f`
+### Layer on top of `tail -i`
 
 ```
-tail -f $file | uberlog
-# Or (yes, tail -f behavior is default)
-uberlog -f $file
+tail -i $file | uberlog
+# Or (yes, tail -i behavior is default)
+uberlog -i $file
 ```
 
 ### Follow several sources at the same time
@@ -57,7 +57,7 @@ This of course differentiates between the sources
 
 ```
 # Launch some program that outputs logs
-$ docker logs -f my_container > my_container_logs
+$ docker logs -i my_container > my_container_logs
 $ cargo run my_backend > backend_logs
 
 # Connect a device to a serial port (/dev/ttyACM0 in this example)
@@ -77,7 +77,7 @@ $ uberlog
 Or faster with
 
 ```
-uberlog --file my_container_logs --file backend_logs --uart /dev/ttyACM0,115200,8N1 --out merged_logs
+uberlog --in-file my_container_logs --in-file backend_logs --uart /dev/ttyACM0,115200,8N1 --out-file merged_logs
 ```
 
 ## Views
@@ -89,9 +89,9 @@ uberlog --file my_container_logs --file backend_logs --uart /dev/ttyACM0,115200,
 
 Most commands can be issued from here, they are vim-like in that they start with `:` and are shown in the bottom line. Available commands in the general view are:
 
-- `:filter i <keyword>` : filter out all logs that do not include `<keyword>`
-- `:filter e <keyword>` : filter out all logs that include `<keyword>`
-- `:filter h <color> <keyword>` : highlight in `<color>` all logs which contain `<keyword>`. Available colors are: `red`, `green`, `yellow`, `white`, `blue`, `magenta`.
+- `:fi <keyword>` : filter out all logs that do not include `<keyword>`
+- `:fe <keyword>` : filter out all logs that include `<keyword>`
+- `:fh <color> <keyword>` : highlight in `<color>` all logs which contain `<keyword>`. Available colors are: `red`, `green`, `yellow`, `white`, `blue`, `magenta`.
 - `:in_file <path>` : start streaming data from the file defined by `path`.
 - `:in_uart <port> <baudrate> <settings>` : start streaming data from a UART port.
 - `:out_file <path>` : stream the logs to `path`
@@ -129,11 +129,9 @@ A configuration file in `~/.config/uberlog` lets the user define shortcuts for c
 # file: ~/.config/uberlog/config.yaml
 alias_list:
 - alias: :fy
-  expanded: :filter h yellow
+  expanded: :h yellow
 - alias: :fr
-  expanded: :filter h red
-- alias: :fe
-  expanded: :filter e
+  expanded: :h red
 ```
 
 ## Sources
@@ -148,7 +146,7 @@ Many sources can be defined, and `uberlog` can define a single output source as 
 
 ```
 # Via pipes
-tail -f $file | uberlog
+tail -i $file | uberlog
 cat $file | uberlog
 ```
 
@@ -162,7 +160,7 @@ cat $file | uberlog
 
 ```
 # Flag can be set several times to define multiple sources
-uberlog --file <path> --file <path2>
+uberlog --in-file <path> --in-file <path2>
 ```
 
 ### UART
@@ -189,7 +187,7 @@ uberlog --uart
 
 ```
 # Normal usage with flags
-uberlog --out <path>
+uberlog --out-file <path>
 ```
 
 > Note: The only supported sink.

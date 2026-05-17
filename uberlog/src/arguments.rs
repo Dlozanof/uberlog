@@ -20,10 +20,10 @@ use std::path::PathBuf;
 ",
 )]
 pub struct Args {
-    /// File sources 
-    #[arg(env, short = 'i', long = "in_file", name = "IN_FILE")]
+    /// Input file(s) to tail. Can be specified multiple times for multiple sources.
+    #[arg(env, short = 'i', long = "in-file", name = "IN_FILE")]
     pub in_files: Vec<PathBuf>,
-    /// File sinks
-    #[arg(env, short = 'o', long = "out_file", name = "OUT_FILE")]
+    /// Output file(s) to stream logs into. Can be specified multiple times for multiple sinks.
+    #[arg(env, short = 'o', long = "out-file", name = "OUT_FILE")]
     pub out_files: Vec<PathBuf>,
 }
