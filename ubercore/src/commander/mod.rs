@@ -3,7 +3,7 @@ use std::{collections::HashMap, fmt::Display, sync::{Arc, atomic::{AtomicBool, O
 use ratatui::crossterm::event::{self, Event as CrosstermEvent, KeyEvent, MouseEvent};
 use tracing::{debug, error, info};
 
-use crate::{filtering::{LogFilter, LogFilterType}, instruction_parser::{InstructionCallback, InstructionParser, ParserError}, log_message::LogMessage, log_source::LogSource};
+use crate::{filtering::{LogFilter, LogFilterType}, instruction_parser::{InstructionCallback, InstructionParser, ParserError}, log_message::LogMessage, log_sink::LogSink, log_source::LogSource};
 
 
 /// Commands that can be processed by Commander
@@ -13,6 +13,9 @@ pub enum Command {
 
     /// Register new source
     RegisterSource(Box<dyn LogSource>),
+
+    /// Register new sink
+    RegisterSink(Box<dyn LogSink>),
 
     /// Show a message in the UI
     SendMessage(String),
@@ -38,6 +41,7 @@ impl Display for Command {
         match self {
             Command::Die => write!(f, "Die"),
             Command::RegisterSource(_) => write!(f, "RegisterSource"),
+            Command::RegisterSink(_) => write!(f, "RegisterSink"),
             Command::SendMessage(msg) => write!(f, "Send message - {}", msg),
             Command::ProcessLogSource(id, _) => write!(f, "ProcessLogSource for source {id}"),
             Command::TerminalEvent(_) => write!(f, "TerminalEvent"),
@@ -85,6 +89,9 @@ pub struct Commander {
 
     /// Log source counter, used as ID for newly registered Log Sources
     log_source_counter: u32,
+    
+    /// Array of log sinks currently active
+    log_sinks: Vec<Box<dyn LogSink>>,
 
     /// Termination signal for "child" threads
     terminate: Arc<AtomicBool>,
@@ -124,6 +131,7 @@ impl Commander {
             evt_tx,
             log_sources: HashMap::new(),
             log_source_counter: 0,
+            log_sinks: Vec::new(),
             terminate: Arc::new(AtomicBool::new(false)),
             log_messages: Vec::new(),
             filters: Vec::new(),
@@ -193,6 +201,7 @@ impl Commander {
         match cmd {
             Command::Die => self.process_die(),
             Command::RegisterSource(log_source) => self.process_register_source(log_source),
+            Command::RegisterSink(log_sink) => self.process_register_sink(log_sink),
             Command::SendMessage(msg) => self.process_send_msg(msg),
             Command::ProcessLogSource(id, bytes) => self.process_append_bytes(id, bytes),
             Command::TerminalEvent(evt) => self.process_terminal_event(evt),
@@ -256,6 +265,21 @@ impl Commander {
         Ok(())
     }
 
+    /// Register a new sink
+    fn process_register_sink(&mut self, mut sink: Box<dyn LogSink>) -> ProcessResult {
+        info!("Registering sink");
+        match sink.start(self.terminate.clone(), self.cmd_tx.clone()) {
+            Ok(_) => (),
+            Err(e) => {
+                error!("Failed to start log sink: {e}");
+                return Ok(());
+            }
+        }
+        self.log_sinks.push(sink);
+
+        Ok(())
+    }
+
     fn process_send_msg(&self, msg: String) -> ProcessResult {
         info!(msg);
         Ok(())
@@ -278,6 +302,13 @@ impl Commander {
         for log in source.take_logs() {
             // Store raw LogMessage
             let log_msg = LogMessage::new(id, log.clone());
+            // Send it to all sinks
+            for sink in &self.log_sinks {
+                if let Err(e) = sink.write_message(log_msg.message.as_str()) {
+                    // TODO: Better error hanlding
+                    error!("Error writing to sink: {e}");
+                }
+            }
             // Apply filters and send to UI
             self.log_messages.push(log_msg.clone());
             if let Some(filtered_msg) = self.apply_filters(log_msg) {

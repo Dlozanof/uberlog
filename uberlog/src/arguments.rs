@@ -20,7 +20,10 @@ use std::path::PathBuf;
 ",
 )]
 pub struct Args {
-    /// Dummy argument for now 
-    #[arg(env, short = 'f', long = "file_in", name = "FILE")]
-    pub files_in: Vec<PathBuf>,
+    /// File sources 
+    #[arg(env, short = 'i', long = "in_file", name = "IN_FILE")]
+    pub in_files: Vec<PathBuf>,
+    /// File sinks
+    #[arg(env, short = 'o', long = "out_file", name = "OUT_FILE")]
+    pub out_files: Vec<PathBuf>,
 }

@@ -10,6 +10,7 @@ use clap::Parser;
 use ratatui::style::Style;
 use ubercore::commander::{Command, Commander};
 use ubercore::filtering::LogFilter;
+use ubercore::log_sink::file_sink::FileSink;
 use ubercore::log_source::file_source::FileSource;
 use ubercore::logging;
 
@@ -51,19 +52,14 @@ pub fn run(args: crate::arguments::Args) -> Result<(), anyhow::Error> {
     // And start it
     commander.start();
 
-    let _ = cmd_tx.send(Command::AddFilter(LogFilter {
-        style: Style::new().red().on_blue(),
-        kind: ubercore::filtering::LogFilterType::Highlighter,
-        substring: String::from("a"),
-    }));
-    let _ = cmd_tx.send(Command::AddFilter(LogFilter {
-        style: Style::new().red().on_blue(),
-        kind: ubercore::filtering::LogFilterType::Highlighter,
-        substring: String::from("a"),
-    }));
-
-    // Process the given arguments
-    for arg in args.files_in {
+    // First register the sinks
+    for arg in args.out_files {
+        tracing::info!("Registering sink - {}", arg.to_string_lossy());
+        let file_sink = FileSink::new(arg).expect("oh boy");
+        let _ = cmd_tx.send(Command::RegisterSink(file_sink));
+    }
+    // Then the sources
+    for arg in args.in_files {
         tracing::info!("Registering source - {}", arg.to_string_lossy());
         let file_source = FileSource::new(arg).expect("oh boy");
         let _ = cmd_tx.send(Command::RegisterSource(file_source));
