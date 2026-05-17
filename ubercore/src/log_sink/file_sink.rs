@@ -5,6 +5,10 @@ use anyhow::anyhow;
 use tracing::info;
 
 
+/// A log sink that writes messages to a file.
+///
+/// Messages are forwarded to a background writer thread via an internal channel.
+/// Call [`LogSink::start`] to launch the writer thread before sending messages.
 pub struct FileSink {
     path: PathBuf,
     /// Used to send messages to the writer thread
@@ -14,6 +18,9 @@ pub struct FileSink {
 }
 
 impl FileSink {
+    /// Create a new `FileSink` targeting the given path.
+    ///
+    /// The file is not opened until [`LogSink::start`] is called.
     pub fn new(path: PathBuf) -> Result<Box<dyn LogSink>, anyhow::Error> {
         let (log_tx, log_rx) = mpsc::channel();
 
@@ -27,27 +34,30 @@ impl FileSink {
 }
 
 impl LogSink for FileSink {
+    /// Enqueue a message to be written to the file by the writer thread.
     fn write_message(&self, message: &str) -> Result<(), anyhow::Error> {
         self.log_tx.send(String::from(message))?;
         Ok(())
     }
 
-
+    /// Start the background writer thread.
+    /// Creates (or truncates) the target file and begins consuming messages.
+    ///
+    /// # Errors
+    /// Returns an error if the file cannot be created or if `start()` has
+    /// already been called on this instance.
     fn start(&mut self, terminate_signal: Arc<AtomicBool>, cmd_tx: Sender<Command>) -> Result<(), anyhow::Error> {
         info!("Starting sink: {}", self.path.to_string_lossy());
 
         let file = File::create(&self.path)?;
 
-        if self.log_rx.is_none() {
-            return Err(anyhow!("Bad usage, log_rx in FileSink is empty!"));
-        }
-        let log_rx = self.log_rx.take().unwrap();
+        let log_rx = self.log_rx.take()
+            .ok_or_else(|| anyhow!("start() called more than once on FileSink"))?;
 
         std::thread::spawn(move || {
             let mut buffered_writer = BufWriter::new(file);
 
             while !terminate_signal.load(Ordering::Relaxed) {
-                info!("Received smth");
                 match log_rx.recv() {
                     Ok(msg) => {
                         if let Err(e) = writeln!(buffered_writer, "{msg}") {
