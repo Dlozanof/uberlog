@@ -66,7 +66,7 @@ impl Widget for &TopBarFilter {
                     false => filter.style,
                 };
 
-                Line::from(format!("{} <{}>", kind_str, filter.msg)).set_style(style)
+                Line::from(format!("{} <{}>", kind_str, filter.substring)).set_style(style)
             })
             .collect();
 

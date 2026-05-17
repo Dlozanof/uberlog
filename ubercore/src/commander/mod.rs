@@ -209,19 +209,19 @@ impl Commander {
         for f in &self.filters {
             match f.kind {
                 LogFilterType::Highlighter => {
-                    if msg.message.contains(&f.msg) {
+                    if msg.message.contains(&f.substring) {
                         msg.style = f.style;
                     }
                 }
                 LogFilterType::Exclusion => {
                     // Log message contains to-be-excluded substring
-                    if msg.message.contains(&f.msg) {
+                    if msg.message.contains(&f.substring) {
                         return None;
                     }
                 },
                 LogFilterType::Inclusion => {
                     // Log message not contains to-be-excluded substring
-                    if !msg.message.contains(&f.msg) {
+                    if !msg.message.contains(&f.substring) {
                         return None;
                     }
                 },

@@ -10,6 +10,6 @@ pub enum LogFilterType {
 #[derive(Clone, Debug)]
 pub struct LogFilter {
     pub kind: LogFilterType,
-    pub msg: String,
+    pub substring: String,
     pub style: Style,
 }

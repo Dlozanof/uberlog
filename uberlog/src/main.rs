@@ -54,12 +54,12 @@ pub fn run(args: crate::arguments::Args) -> Result<(), anyhow::Error> {
     let _ = cmd_tx.send(Command::AddFilter(LogFilter {
         style: Style::new().red().on_blue(),
         kind: ubercore::filtering::LogFilterType::Highlighter,
-        msg: String::from("a"),
+        substring: String::from("a"),
     }));
     let _ = cmd_tx.send(Command::AddFilter(LogFilter {
         style: Style::new().red().on_blue(),
         kind: ubercore::filtering::LogFilterType::Highlighter,
-        msg: String::from("a"),
+        substring: String::from("a"),
     }));
 
     // Process the given arguments
