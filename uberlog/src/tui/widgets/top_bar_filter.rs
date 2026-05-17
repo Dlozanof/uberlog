@@ -1,5 +1,5 @@
 use ratatui::{buffer::Buffer, layout::Rect, style::{Style, Styled}, text::Line, widgets::{Block, Borders, Paragraph, Widget}};
-use ubercore::filtering::{LogFilter, LogFilterType};
+use ubercore::filtering::LogFilter;
 
 
 
@@ -55,18 +55,22 @@ impl Widget for &TopBarFilter {
             .iter()
             .enumerate()
             .map(|(i, filter)| {
-                let kind_str = match filter.kind {
-                    LogFilterType::Exclusion => "Exclusion",
-                    LogFilterType::Inclusion => "Inclusion",
-                    LogFilterType::Highlighter => "Highlighter",
-                };
-                
-                let style = match self.selected_filter == i {
-                    true => filter.style.bold(),
-                    false => filter.style,
+                let (kind_str, style) = match filter {
+                    LogFilter::Exclusion(_) => ("Exclusion", Style::default()),
+                    LogFilter::Inclusion(_) => ("Inclusion", Style::default()),
+                    LogFilter::Highlighter(_, style) => ("Highlighter", *style),
                 };
 
-                Line::from(format!("{} <{}>", kind_str, filter.substring)).set_style(style)
+                let substring = match filter {
+                    LogFilter::Exclusion(s) | LogFilter::Inclusion(s) | LogFilter::Highlighter(s, _) => s,
+                };
+
+                let style = match self.selected_filter == i {
+                    true => style.bold(),
+                    false => style,
+                };
+
+                Line::from(format!("{} <{}>", kind_str, substring)).set_style(style)
             })
             .collect();
 

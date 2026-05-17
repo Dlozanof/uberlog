@@ -2,7 +2,7 @@ use std::{str::FromStr, sync::mpsc::Sender};
 
 use anyhow::anyhow;
 use ratatui::style::{Color, Style};
-use ubercore::{commander::Command, filtering::{LogFilter, LogFilterType}, instruction_parser::{ParserError, ParserResult}};
+use ubercore::{commander::Command, filtering::LogFilter, instruction_parser::{ParserError, ParserResult}};
 
 /// Add a new highlight filter.
 /// Matching lines will be rendered with the specified foreground color.
@@ -24,11 +24,7 @@ pub(crate) fn add_highlight_filter(cmd_tx: &Sender<Command>, args: &[String]) ->
         .map_err(|e| ParserError::CallbackError(anyhow!("Unable to parse color {}: {e}", args[0])))?;
 
     // Create the filter
-    let filter = LogFilter {
-        kind: LogFilterType::Highlighter,
-        substring: args[1].to_string(),
-        style: Style::default().fg(color),
-    };
+    let filter = LogFilter::Highlighter(args[1].clone(), Style::default().fg(color));
     // Send it to the commander
     cmd_tx
         .send(Command::AddFilter(filter))
@@ -52,11 +48,7 @@ pub(crate) fn add_include_filter(cmd_tx: &Sender<Command>, args: &[String]) -> P
         return Err(ParserError::CallbackError(anyhow!("Expected 1 argument (substring)")));
     }
     // Create the filter
-    let filter = LogFilter {
-        kind: LogFilterType::Inclusion,
-        substring: args[0].to_string(),
-        style: Style::default(),
-    };
+    let filter = LogFilter::Inclusion(args[0].clone());
     // Send it to the commander
     cmd_tx
         .send(Command::AddFilter(filter))
@@ -80,11 +72,7 @@ pub(crate) fn add_exclude_filter(cmd_tx: &Sender<Command>, args: &[String]) -> P
         return Err(ParserError::CallbackError(anyhow!("Expected 1 argument (substring)")));
     }
     // Create the filter
-    let filter = LogFilter {
-        kind: LogFilterType::Exclusion,
-        substring: args[0].to_string(),
-        style: Style::default(),
-    };
+    let filter = LogFilter::Exclusion(args[0].clone());
     // Send it to the commander
     cmd_tx
         .send(Command::AddFilter(filter))
@@ -92,4 +80,3 @@ pub(crate) fn add_exclude_filter(cmd_tx: &Sender<Command>, args: &[String]) -> P
 
     Ok(())
 }
-

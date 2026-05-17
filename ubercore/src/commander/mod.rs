@@ -3,7 +3,7 @@ use std::{collections::HashMap, fmt::Display, sync::{Arc, atomic::{AtomicBool, O
 use ratatui::crossterm::event::{self, Event as CrosstermEvent, KeyEvent, MouseEvent};
 use tracing::{debug, error, info};
 
-use crate::{filtering::{LogFilter, LogFilterType}, instruction_parser::{InstructionCallback, InstructionParser, ParserError}, log_message::LogMessage, log_sink::LogSink, log_source::LogSource};
+use crate::{filtering::LogFilter, instruction_parser::{InstructionCallback, InstructionParser, ParserError}, log_message::LogMessage, log_sink::LogSink, log_source::LogSource};
 
 
 /// Commands that can be processed by Commander
@@ -216,21 +216,21 @@ impl Commander {
     /// If more than one style applies, keep the latest one
     fn apply_filters(&self, mut msg: LogMessage) -> Option<LogMessage> {
         for f in &self.filters {
-            match f.kind {
-                LogFilterType::Highlighter => {
-                    if msg.message.contains(&f.substring) {
-                        msg.style = f.style;
+            match f {
+                LogFilter::Highlighter(substring, style) => {
+                    if msg.message.contains(substring.as_str()) {
+                        msg.style = *style;
                     }
                 }
-                LogFilterType::Exclusion => {
+                LogFilter::Exclusion(substring) => {
                     // Log message contains to-be-excluded substring
-                    if msg.message.contains(&f.substring) {
+                    if msg.message.contains(substring.as_str()) {
                         return None;
                     }
                 },
-                LogFilterType::Inclusion => {
-                    // Log message not contains to-be-excluded substring
-                    if !msg.message.contains(&f.substring) {
+                LogFilter::Inclusion(substring) => {
+                    // Log message does not contain to-be-included substring
+                    if !msg.message.contains(substring.as_str()) {
                         return None;
                     }
                 },
