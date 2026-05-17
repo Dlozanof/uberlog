@@ -4,7 +4,6 @@ mod instructions;
 
 use std::collections::HashMap;
 use std::io;
-use std::path::PathBuf;
 use clap::Parser;
 
 use ubercore::commander::{Command, Commander};
@@ -22,7 +21,7 @@ fn main() {
     let args = crate::arguments::Args::parse();
 
     // Setup logging
-    logging::setup_logging(PathBuf::from("/tmp/uberlog.log"));
+    logging::setup_logging(std::env::temp_dir().join("uberlog.log"));
     tracing::info!("Starting uberlog");
 
     // And start execution
@@ -35,8 +34,12 @@ fn main() {
     }
 }
 
+/// Initialize and run the application.
+///
+/// Sets up the commander, registers sinks and sources from the parsed
+/// arguments, then enters the TUI event loop.
 pub fn run(args: crate::arguments::Args) -> Result<(), anyhow::Error> {
-    // Get alias map from the configuration file
+    // TODO: Load alias map from configuration file (~/.config/uberlog/config.yaml)
     let aliases = HashMap::new();
 
     // Prepare communication channels
@@ -53,14 +56,18 @@ pub fn run(args: crate::arguments::Args) -> Result<(), anyhow::Error> {
     // First register the sinks
     for arg in args.out_files {
         tracing::info!("Registering sink - {}", arg.to_string_lossy());
-        let file_sink = FileSink::new(arg).expect("oh boy");
-        let _ = cmd_tx.send(Command::RegisterSink(file_sink));
+        let file_sink = FileSink::new(arg)
+            .map_err(|e| anyhow::anyhow!("Failed to create file sink: {e}"))?;
+        cmd_tx.send(Command::RegisterSink(file_sink))
+            .map_err(|e| anyhow::anyhow!("Failed to send RegisterSink command: {e}"))?;
     }
     // Then the sources
     for arg in args.in_files {
         tracing::info!("Registering source - {}", arg.to_string_lossy());
-        let file_source = FileSource::new(arg).expect("oh boy");
-        let _ = cmd_tx.send(Command::RegisterSource(file_source));
+        let file_source = FileSource::new(arg)
+            .map_err(|e| anyhow::anyhow!("Failed to create file source: {e}"))?;
+        cmd_tx.send(Command::RegisterSource(file_source))
+            .map_err(|e| anyhow::anyhow!("Failed to send RegisterSource command: {e}"))?;
     }
 
     // Prepare the state
