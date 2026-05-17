@@ -7,13 +7,13 @@ use tracing::{debug, error};
 use ubercore::commander::{Command, Event};
 use thiserror::Error as ThisError;
 
-use ratatui::backend::{Backend, CrosstermBackend};
+use ratatui::backend::Backend;
+use ratatui::crossterm::cursor::Show;
 use ratatui::crossterm::event::{DisableMouseCapture, EnableMouseCapture, KeyCode};
 use ratatui::crossterm::terminal::{self, EnterAlternateScreen, LeaveAlternateScreen};
 use ratatui::Terminal;
 
 use std::{io, panic};
-
 
 /// Custom error type.
 #[derive(Debug, ThisError)]
@@ -26,8 +26,6 @@ pub enum TuiError {
     ChannelReceiveError(#[from] std::sync::mpsc::RecvError),
 }
 
-
-
 /// Representation of a terminal user interface.
 ///
 /// It is responsible for setting up the terminal,
@@ -35,18 +33,26 @@ pub enum TuiError {
 pub struct Tui<B: Backend> {
     /// Interface to the Terminal.
     terminal: Terminal<B>,
+    /// Application state shared with the UI renderer.
     state: State,
 }
-
 
 impl<B> Tui<B>
 where
     B: Backend,
     TuiError: From<B::Error>,
 {
+    /// Constructs a new instance of [`Tui`].
+    pub fn new(terminal: Terminal<B>, state: State) -> Self {
+        Self {
+            terminal,
+            state,
+        }
+    }
+
     /// Initializes the terminal interface.
     ///
-    /// It enables the raw mode and sets terminal properties.
+    /// Enables raw mode and sets terminal properties.
     /// Shamelessly copy/pasted from Binsider
     pub fn init(&mut self) -> Result<(), TuiError> {
         terminal::enable_raw_mode()?;
@@ -66,45 +72,35 @@ where
 
     /// Reset the terminal interface.
     ///
-    /// It disables the raw mode and reverts back the terminal properties.
+    /// Disables raw mode and reverts terminal properties. Used both for
+    /// normal exit and as a panic handler to avoid leaving the terminal
+    /// in a broken state.
     pub fn reset() -> Result<(), TuiError> {
         terminal::disable_raw_mode()?;
-        ratatui::crossterm::execute!(io::stdout(), LeaveAlternateScreen, DisableMouseCapture)?;
-        Terminal::new(CrosstermBackend::new(io::stdout()))?.show_cursor()?;
+        ratatui::crossterm::execute!(io::stdout(), LeaveAlternateScreen, DisableMouseCapture, Show)?;
         Ok(())
     }
 
-    /// Exits the terminal interface.
+    /// Exits the terminal interface cleanly.
     ///
-    /// It disables the raw mode and reverts back the terminal properties.
+    /// Delegates to [`Self::reset`] and then restores the cursor via the
+    /// owned terminal handle.
     pub fn exit(&mut self) -> Result<(), TuiError> {
-        terminal::disable_raw_mode()?;
-        ratatui::crossterm::execute!(io::stdout(), LeaveAlternateScreen, DisableMouseCapture)?;
+        Self::reset()?;
         self.terminal.show_cursor()?;
         Ok(())
     }
 
-    /// [`Draw`] the terminal interface by [`rendering`] the widgets.
-    ///
-    /// [`Draw`]: tui::Terminal::draw
-    /// [`rendering`]: crate::ui:render
+    /// Draw the terminal interface by rendering the widgets.
     pub fn draw(&mut self) -> Result<(), TuiError> {
         self.terminal.draw(|frame| ui::render(&mut self.state, frame))?;
         Ok(())
     }
 
-    /// Constructs a new instance of [`Tui`].
-    pub fn new(terminal: Terminal<B>, state: State) -> Self {
-        Self {
-            terminal,
-            state,
-        }
-    }
-
-    /// Converts a pressed key into a command depending on the active view
+    /// Converts a pressed key into a command depending on the active view.
     ///
-    /// Hierarchy
-    /// - Input mode, process as raw characters
+    /// Hierarchy:
+    /// - Input mode: process as raw characters
     /// - Global commands
     /// - View related commands
     fn process_key(&mut self, key: KeyCode) {
@@ -125,8 +121,8 @@ where
             }
             return;
         }
-        
-        // View related commands 
+
+        // View related commands
         match self.state.view {
             TuiView::Main => {
                 match key {
@@ -169,16 +165,20 @@ where
         };
     }
 
+    /// Run the main event loop until the application is stopped.
+    ///
+    /// Blocks until [`State::running`] is set to `false`, processing each
+    /// [`Event`] from the commander as it arrives.
     pub fn processing_loop(&mut self) -> Result<(), TuiError> {
         while self.state.running {
             let cmd = self.state.next()?;
-            
+
             debug!("Received.. {:?}", cmd);
             match cmd {
                 Event::Tick => self.draw()?,
                 Event::Key(key_event) => self.process_key(key_event.code),
-                Event::Mouse(_mouse_event) => todo!(),
-                Event::Resize(_, _) => todo!(),
+                Event::Mouse(_) => {}
+                Event::Resize(_, _) => {}
                 Event::AppendLog(log_message) => self.state.logs.append(log_message),
                 Event::RefreshFilters(log_filters) => self.state.topbar_filter.set_filters(log_filters),
                 Event::RefreshLogs(log_messages) => self.state.logs.refresh(log_messages),
