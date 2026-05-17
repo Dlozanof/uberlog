@@ -39,12 +39,16 @@ And have your binary available in `$HOME/.cargo/bin/uberlog`. From this point yo
 
 ```
 cat $file | uberlog
+# Or
+uberlog -f $file
 ```
 
 ### Layer on top of `tail -f`
 
 ```
 tail -f $file | uberlog
+# Or (yes, tail -f behavior is default)
+uberlog -f $file
 ```
 
 ### Follow several sources at the same time
@@ -104,14 +108,7 @@ Keybindings:
 
 Navigation:
 - `F` -> Go to `F`ilter view
-- `P` -> Go to Log source view
 - Arrow keys / PageUp / PageDown work as one would expect
-
-### Log source view
-
-![Log source view](./docs/pictures/log_source_view.png)
-
-In this view `uberlog` will report the different sources configured. There are no keybindings in this view, it is purely a read only view.
 
 ### Filter view
 
@@ -119,7 +116,6 @@ In this view `uberlog` will report the different sources configured. There are n
 
 This view has two main purposes. The first one is that it gives the user an overview of the existing filters, every entry showing:
 
-- Index of the filter
 - Kind of the filter
 - Keyword attached to the filter.  Notice that in case of highlight filters, the information is displayed in the color associated to it. 
 
@@ -201,9 +197,9 @@ uberlog --out <path>
 
 ## Filters
 
-- `:filter i <keyword>` : filter out all logs that do not include `<keyword>`
-- `:filter e <keyword>` : filter out all logs that include `<keyword>`
-- `:filter h <color> <keyword>` : highlight in `<color>` all logs which contain `<keyword>`. Available colors are: `red`, `green`, `yellow`, `white`, `blue`, `magenta`.
+- `:fi <keyword>` : filter out all logs that do not include `<keyword>`
+- `:fe <keyword>` : filter out all logs that include `<keyword>`
+- `:fh <color> <keyword>` : highlight in `<color>` all logs which contain `<keyword>`. Available colors are: `red`, `green`, `yellow`, `white`, `blue`, `magenta`.
 
 > Note: It is possible to have multi-word keywords like "hello world" with the quote usage, as well as escaping them
 
@@ -216,16 +212,9 @@ This application is built on top of `ubercore`, another crate that contains the 
 
 The elements `uberlog` uses and are provided by `ubercore` are:
 
-- LogSink trait
 - LogSource trait
 - Commander struct
 - Sinks and sources described in this document
-
-## LogSink trait
-
-When a sink is created, it creates a thread and starts streaming data. The handle is stored in the Commander struct.
-
-The single definition that must be provided is `delete()` which stops the thread cleanly and removes the source.
 
 ## LogSource trait
 
