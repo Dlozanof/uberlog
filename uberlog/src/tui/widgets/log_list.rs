@@ -35,6 +35,10 @@ impl LogList {
         }
     }
 
+    pub(crate) fn refresh(&mut self, logs: Vec<LogMessage>) {
+        self.logs = logs;
+    }
+
     pub(crate) fn scroll_page_up(&mut self) {
         self.offset = self.offset.saturating_sub(self.height);
         self.sticky = false;

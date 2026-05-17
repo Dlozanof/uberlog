@@ -144,6 +144,8 @@ where
                     },
                     // Enter Filter view
                     KeyCode::Char('F') => self.state.view = TuiView::Filters,
+                    // Exit the program
+                    KeyCode::Char('q') => self.state.running = false,
                     _ => (),
                 }
             },
@@ -152,17 +154,19 @@ where
                     // Select a filter
                     KeyCode::Up => self.state.topbar_filter.up(),
                     KeyCode::Down => self.state.topbar_filter.down(),
+                    // Delete a filter
+                    KeyCode::Char('d') => {
+                        let idx = self.state.topbar_filter.get_selected_idx();
+                        if let Err(e) = self.state.command_sender.send(Command::RemoveFilter(idx)) {
+                            error!("Channel error: {e}");
+                        }
+                    }
                     // Go back
                     KeyCode::Esc | KeyCode::Char('q') => self.state.view = TuiView::Main,
                     _ => (),
                 }
             }
         };
-
-        // Quit
-        if key == KeyCode::Char('q') {
-            self.state.running = false;
-        }
     }
 
     pub fn processing_loop(&mut self) -> Result<(), TuiError> {
@@ -177,6 +181,7 @@ where
                 Event::Resize(_, _) => todo!(),
                 Event::AppendLog(log_message) => self.state.logs.append(log_message),
                 Event::RefreshFilters(log_filters) => self.state.topbar_filter.set_filters(log_filters),
+                Event::RefreshLogs(log_messages) => self.state.logs.refresh(log_messages),
             }
         }
 

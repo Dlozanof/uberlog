@@ -27,9 +27,13 @@ impl TopBarFilter {
     }
 
     pub(crate) fn set_filters(&mut self, filters: Vec<LogFilter>) {
-        self.max_index = filters.len() - 1;
+        self.max_index = filters.len().saturating_sub(1);
         self.filters = filters;
         self.selected_filter = 0;
+    }
+
+    pub(crate) fn get_selected_idx(&self) -> usize {
+        self.selected_filter
     }
 
     pub(crate) fn required_height(&self) -> usize {

@@ -26,6 +26,9 @@ pub enum Command {
     /// Add a new filter
     AddFilter(LogFilter),
 
+    /// Remove a filter by index
+    RemoveFilter(usize),
+
     /// Received an instruction
     ProcessInstruction(String),
 }
@@ -40,6 +43,7 @@ impl Display for Command {
             Command::TerminalEvent(_) => write!(f, "TerminalEvent"),
             Command::AddFilter(_) => write!(f, "AddFilter"),
             Command::ProcessInstruction(_) => write!(f, "ProcessInstruction"),
+            Command::RemoveFilter(_) => write!(f, "RemoveFilter"),
         }
     }
 }
@@ -59,6 +63,8 @@ pub enum Event {
     AppendLog(LogMessage),
     // Refresh filters
     RefreshFilters(Vec<LogFilter>),
+    // Refresh logs
+    RefreshLogs(Vec<LogMessage>),
 }
 
 /// Context holder of the uberc-suite
@@ -84,7 +90,7 @@ pub struct Commander {
     terminate: Arc<AtomicBool>,
 
     /// List of log messages
-    log_messages: Vec<String>,
+    log_messages: Vec<LogMessage>,
 
     /// List of filters
     filters: Vec<LogFilter>,
@@ -97,6 +103,8 @@ pub struct Commander {
 pub enum ProcessError {
     #[error("Channel send error")]
     SendError,
+    #[error("Filter out of bounds: {0}")]
+    FilterOutOfBounds(usize),
 }
 
 impl<T> From<SendError<T>> for ProcessError {
@@ -190,6 +198,7 @@ impl Commander {
             Command::TerminalEvent(evt) => self.process_terminal_event(evt),
             Command::AddFilter(log_filter) => self.process_add_filter(log_filter),
             Command::ProcessInstruction(s) => self.process_instruction(s),
+            Command::RemoveFilter(idx) => self.process_remove_filter(idx),
         }
     }
 
@@ -267,10 +276,10 @@ impl Commander {
 
         // Process it
         for log in source.take_logs() {
-            // 1 - _Always_ store it
-            self.log_messages.push(log.clone());
-            // 2 - Create the message and potentially store it
+            // Store raw LogMessage
             let log_msg = LogMessage::new(id, log.clone());
+            // Apply filters and send to UI
+            self.log_messages.push(log_msg.clone());
             if let Some(filtered_msg) = self.apply_filters(log_msg) {
                 self.evt_tx.send(Event::AppendLog(filtered_msg))?;
             }
@@ -285,7 +294,24 @@ impl Commander {
     }
     
     fn process_add_filter(&mut self, f: LogFilter) -> ProcessResult {
+        // Add the filter
         self.filters.push(f);
+        // Apply it
+        self.refresh_logs()?;
+        // Update the list of filters in the UI
+        self.evt_tx.send(Event::RefreshFilters(self.filters.clone()))?;
+        Ok(())
+    }
+
+    fn process_remove_filter(&mut self, idx: usize) -> ProcessResult {
+        // Remove the filter
+        if idx > self.filters.len() {
+            return Err(ProcessError::FilterOutOfBounds(idx));
+        }
+        let _ = self.filters.remove(idx);
+        // Apply the change
+        self.refresh_logs()?;
+        // Update the list of filters in the UI
         self.evt_tx.send(Event::RefreshFilters(self.filters.clone()))?;
         Ok(())
     }
@@ -298,6 +324,18 @@ impl Commander {
         Ok(())
     }
 
-    
+    /// Process everything from the ground up with the new set of filters
+    ///
+    /// This function will also update the UI
+    fn refresh_logs(&self) -> ProcessResult {
 
+        let new_logs = self.log_messages.clone().into_iter()
+            .filter_map(|log| {
+                self.apply_filters(log)
+            })
+            .collect();
+
+        self.evt_tx.send(Event::RefreshLogs(new_logs))?;
+        Ok(())
+    }
 }
