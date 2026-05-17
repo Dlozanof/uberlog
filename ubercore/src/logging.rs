@@ -1,4 +1,4 @@
-use std::{fs::OpenOptions, path::PathBuf};
+use std::{fs::OpenOptions, path::Path};
 
 use tracing_subscriber::{Registry, fmt, filter::EnvFilter, prelude::*};
 
@@ -6,13 +6,13 @@ use tracing_subscriber::{Registry, fmt, filter::EnvFilter, prelude::*};
 ///
 /// The log level is controlled by the `RUST_LOG` environment variable.
 /// If the variable is absent or invalid, the level defaults to `info`.
-pub fn setup_logging(out_path: PathBuf) {
+pub fn setup_logging(out_path: impl AsRef<Path>) {
     let log_file = OpenOptions::new()
+        .create(true)
         .write(true)
         .truncate(true)
-        .create(true)
         .open(out_path)
-        .unwrap();
+        .expect("Failed to open log file");
 
     let env_filter = EnvFilter::try_from_default_env()
         .unwrap_or_else(|_| EnvFilter::new("info"));

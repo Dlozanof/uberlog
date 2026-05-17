@@ -7,7 +7,7 @@ pub enum ParserError {
     StringParsingError,
     #[error("Unable to parse the given alias: {0}")]
     AliasParsingError(String),
-    #[error("Instruction already registere: {0}!")]
+    #[error("Instruction already registered: {0}!")]
     InstructionRegistered(String),
     #[error("Instruction does not exist: {0}")] 
     InstructionDoesNotExist(String),
@@ -19,6 +19,12 @@ pub type ParserResult = Result<(), ParserError>;
 pub type InstructionCallback = fn(&Sender<Command>, &[String]) -> ParserResult;
 
 
+/// Parses and dispatches text instructions to registered callbacks.
+///
+/// Instructions are shell-like strings split by [`shlex`]. The first token is
+/// the instruction name; remaining tokens are passed as arguments to the
+/// registered callback. Aliases can expand a short token into a longer
+/// instruction prefix before dispatch.
 pub(crate) struct InstructionParser {
     instructions: HashMap<String, InstructionCallback>,
     aliases: HashMap<String, String>,
@@ -26,6 +32,10 @@ pub(crate) struct InstructionParser {
 
 impl InstructionParser {
 
+    /// Create a new `InstructionParser` with the given alias map.
+    ///
+    /// Each alias entry maps a short token to a full instruction string that
+    /// will be expanded before dispatch.
     pub(crate) fn new(aliases: HashMap<String, String>) -> Self {
         InstructionParser {
             instructions: HashMap::new(),
@@ -33,6 +43,11 @@ impl InstructionParser {
         }
     }
 
+    /// Register an instruction and its callback.
+    ///
+    /// # Errors
+    /// Returns [`ParserError::InstructionRegistered`] if an instruction with
+    /// the same name has already been registered.
     pub(crate) fn register_instruction(&mut self, cmd: impl Into<String>, cb: InstructionCallback) -> ParserResult {
         // Get the String
         let cmd = cmd.into();
@@ -45,42 +60,40 @@ impl InstructionParser {
         Ok(())
     }
 
-    pub(crate) fn execute(&self, cmd_tx: Sender<Command>, raw_string: impl AsRef<str>) -> ParserResult {
+    /// Parse and execute an instruction string.
+    ///
+    /// The string is split with [`shlex`], aliases are expanded, and the
+    /// matching callback is invoked with the remaining tokens as arguments.
+    ///
+    /// # Errors
+    /// Returns [`ParserError::StringParsingError`] if the string cannot be
+    /// shell-split, [`ParserError::InstructionDoesNotExist`] if no matching
+    /// instruction is registered, or any error returned by the callback.
+    pub(crate) fn execute(&self, cmd_tx: &Sender<Command>, raw_string: impl AsRef<str>) -> ParserResult {
         // Extract the &str
         let raw_string = raw_string.as_ref();
         // Create chunks
-        let chunks = shlex::split(raw_string);
-        if chunks.is_none() {
-            return Err(ParserError::StringParsingError);
-        }
-        let chunks = chunks.unwrap();
+        let chunks = shlex::split(raw_string).ok_or(ParserError::StringParsingError)?;
         let parsed_instruction = self.apply_aliases(chunks)?;
         // If the instruction exists, execute it
-        if let Some(instruction) = self.instructions.get(&parsed_instruction[0]) {
-            return instruction(&cmd_tx, &parsed_instruction[1..]);
-        } else {
-            return Err(ParserError::InstructionDoesNotExist(parsed_instruction[0].clone())); 
+        match self.instructions.get(&parsed_instruction[0]) {
+            Some(instruction) => instruction(cmd_tx, &parsed_instruction[1..]),
+            None => Err(ParserError::InstructionDoesNotExist(parsed_instruction[0].clone())),
         }
     }
 
+    /// Expand the first token of `chunks` if it matches a known alias.
     fn apply_aliases(&self, mut chunks: Vec<String>) -> Result<Vec<String>, ParserError> {
         // Extract the key
         let key = &chunks[0];
         // Check if it exists in the aliases map, if so expand the alias into `chunks`
         if let Some(alias_str) = self.aliases.get(key) {
-            // Parse the alias
-            let alias_chunks = shlex::split(alias_str);
-            if alias_chunks.is_none() {
-                return Err(ParserError::AliasParsingError(alias_str.into()));
-            }
-            let alias_chunks = alias_chunks.unwrap();
-
+            let alias_chunks = shlex::split(alias_str)
+                .ok_or_else(|| ParserError::AliasParsingError(alias_str.into()))?;
             // Replace the first element with the aliased values and return
             chunks.splice(0..1, alias_chunks);
-            return Ok(chunks)
         }
 
-        // If no match, just return the given String
         Ok(chunks)
     }
 
@@ -126,7 +139,7 @@ mod tests {
         let mut parser = make_parser();
         parser.register_instruction("foo", noop_callback).unwrap();
         let (tx, _rx) = mpsc::channel();
-        assert!(parser.execute(tx, "foo").is_ok());
+        assert!(parser.execute(&tx, "foo").is_ok());
     }
 
     #[test]
@@ -138,14 +151,14 @@ mod tests {
         let mut parser = make_parser();
         parser.register_instruction("foo", capture_callback).unwrap();
         let (tx, _rx) = mpsc::channel();
-        assert!(parser.execute(tx, "foo bar baz").is_ok());
+        assert!(parser.execute(&tx, "foo bar baz").is_ok());
     }
 
     #[test]
     fn execute_unknown_instruction_returns_error() {
         let parser = make_parser();
         let (tx, _rx) = mpsc::channel();
-        let result = parser.execute(tx, "unknown");
+        let result = parser.execute(&tx, "unknown");
         assert!(matches!(result, Err(ParserError::InstructionDoesNotExist(cmd)) if cmd == "unknown"));
     }
 
@@ -154,7 +167,7 @@ mod tests {
         let mut parser = make_parser();
         parser.register_instruction("fail", error_callback).unwrap();
         let (tx, _rx) = mpsc::channel();
-        assert!(matches!(parser.execute(tx, "fail"), Err(ParserError::CallbackError(_))));
+        assert!(matches!(parser.execute(&tx, "fail"), Err(ParserError::CallbackError(_))));
     }
 
     #[test]
@@ -162,7 +175,7 @@ mod tests {
         let parser = make_parser();
         let (tx, _rx) = mpsc::channel();
         // Unterminated quote causes shlex::split to return None
-        let result = parser.execute(tx, "foo \"unterminated");
+        let result = parser.execute(&tx, "foo \"unterminated");
         assert!(matches!(result, Err(ParserError::StringParsingError)));
     }
 
@@ -175,7 +188,7 @@ mod tests {
         let mut parser = InstructionParser::new(aliases);
         parser.register_instruction("foo", noop_callback).unwrap();
         let (tx, _rx) = mpsc::channel();
-        assert!(parser.execute(tx, "f").is_ok());
+        assert!(parser.execute(&tx, "f").is_ok());
     }
 
     #[test]
@@ -189,7 +202,7 @@ mod tests {
         let mut parser = InstructionParser::new(aliases);
         parser.register_instruction("foo", capture_callback).unwrap();
         let (tx, _rx) = mpsc::channel();
-        assert!(parser.execute(tx, "f user_arg").is_ok());
+        assert!(parser.execute(&tx, "f user_arg").is_ok());
     }
 
     #[test]
@@ -198,7 +211,7 @@ mod tests {
         aliases.insert("f".to_string(), "\"bad alias".to_string());
         let parser = InstructionParser::new(aliases);
         let (tx, _rx) = mpsc::channel();
-        let result = parser.execute(tx, "f");
+        let result = parser.execute(&tx, "f");
         assert!(matches!(result, Err(ParserError::AliasParsingError(_))));
     }
 }

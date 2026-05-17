@@ -348,7 +348,7 @@ impl Commander {
     }
 
     fn process_instruction(&mut self, instruction: String) -> ProcessResult {
-        match self.instruction_parser.execute(self.cmd_tx.clone(), instruction) {
+        match self.instruction_parser.execute(&self.cmd_tx, instruction) {
             Ok(()) => {}
             Err(e) => error!("Instruction error: {e}"),
         }
