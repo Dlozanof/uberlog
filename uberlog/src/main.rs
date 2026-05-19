@@ -3,12 +3,13 @@ mod tui;
 mod instructions;
 
 use std::collections::HashMap;
-use std::io;
+use std::io::{self, IsTerminal};
 use clap::Parser;
 
 use ubercore::commander::{Command, Commander};
 use ubercore::log_sink::file_sink::FileSink;
 use ubercore::log_source::file_source::FileSource;
+use ubercore::log_source::stdin_source::StdinSource;
 use ubercore::logging;
 
 use crate::tui::{State, Tui};
@@ -67,6 +68,13 @@ pub fn run(args: crate::arguments::Args) -> Result<(), anyhow::Error> {
         let file_source = FileSource::new(arg)
             .map_err(|e| anyhow::anyhow!("Failed to create file source: {e}"))?;
         cmd_tx.send(Command::RegisterSource(file_source))
+            .map_err(|e| anyhow::anyhow!("Failed to send RegisterSource command: {e}"))?;
+    }
+    // Finally check if STDIN is used
+    if !std::io::stdin().is_terminal() {
+        let stdin_source = StdinSource::new()
+            .map_err(|e| anyhow::anyhow!("Failed to create STDIN source: {e}"))?;
+        cmd_tx.send(Command::RegisterSource(stdin_source))
             .map_err(|e| anyhow::anyhow!("Failed to send RegisterSource command: {e}"))?;
     }
 

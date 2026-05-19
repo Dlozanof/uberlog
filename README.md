@@ -4,6 +4,8 @@ An opinionated log viewer. If you want to jump straight in just install it and d
 
 ```
 uberlog --in-file $whatever_file_you_want_to_read
+# Or just pipe some command into it
+tail -f $file | uberlog
 ```
 
 And start filtering/highlighting away:

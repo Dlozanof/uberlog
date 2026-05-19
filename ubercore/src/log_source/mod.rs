@@ -3,6 +3,7 @@ use std::sync::{Arc, atomic::AtomicBool, mpsc::Sender};
 use crate::commander::Command;
 
 pub mod file_source;
+pub mod stdin_source;
 
 /// Trait representing a source of raw log data.
 ///
