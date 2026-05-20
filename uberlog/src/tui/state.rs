@@ -10,6 +10,16 @@ pub enum TuiView {
     Filters,
 }
 
+/// Input mode type
+pub(crate) enum InputModeKind {
+    /// Normal mode, not processing strings
+    Normal,
+    /// Inputting an instruction
+    Instruction,
+    /// Inputting some search string
+    Search,
+}
+
 /// Application state shared between the event loop and the UI renderer.
 pub struct State {
     /// Currently active view.
@@ -27,7 +37,9 @@ pub struct State {
     /// Command line input widget.
     pub command_line: CommandLine,
     /// Whether the user is currently typing an instruction.
-    pub input_mode: bool,
+    pub input_mode: InputModeKind,
+    /// Search term
+    pub search_term: String,
 }
 
 impl State {
@@ -41,7 +53,8 @@ impl State {
             running: true,
             logs: LogList::new(),
             command_line: CommandLine::new(),
-            input_mode: false,
+            input_mode: InputModeKind::Normal,
+            search_term: String::new(),
         }
     }
 

@@ -105,63 +105,93 @@ where
     /// - View related commands
     fn process_key(&mut self, key: KeyCode) {
 
-        // Input mode
-        if self.state.input_mode {
-            match key {
-                KeyCode::Char(c) => self.state.command_line.append_char(c),
-                KeyCode::Backspace => self.state.command_line.delete_char(),
-                KeyCode::Enter => {
-                    let instruction = self.state.command_line.take_instruction();
-                    if let Err(e) = self.state.command_sender.send(Command::ProcessInstruction(instruction)) {
-                        error!("Channel error: {e}");
-                    }
-                    self.state.input_mode = false;
-                },
-                _ => (),
-            }
-            return;
-        }
-
-        // View related commands
-        match self.state.view {
-            TuiView::Main => {
-                match key {
-                    // LogList related keybindings
-                    KeyCode::Up => self.state.logs.scroll_line_up(),
-                    KeyCode::PageUp => self.state.logs.scroll_page_up(),
-                    KeyCode::Down => self.state.logs.scroll_line_down(),
-                    KeyCode::PageDown => self.state.logs.scroll_page_down(),
-                    KeyCode::Char('G') => self.state.logs.scroll_to_bottom(),
-                    KeyCode::Char('g') => self.state.logs.scroll_to_top(),
-                    // Enter input mode
-                    KeyCode::Char(':') => {
-                        self.state.input_mode = true;
-                        self.state.command_line.append_char(':');
+        match self.state.input_mode {
+            InputModeKind::Normal => {
+                match self.state.view {
+                    TuiView::Main => {
+                        match key {
+                            // LogList related keybindings
+                            KeyCode::Up => self.state.logs.scroll_line_up(),
+                            KeyCode::PageUp => self.state.logs.scroll_page_up(),
+                            KeyCode::Down => self.state.logs.scroll_line_down(),
+                            KeyCode::PageDown => self.state.logs.scroll_page_down(),
+                            KeyCode::Char('G') => self.state.logs.scroll_to_bottom(),
+                            KeyCode::Char('g') => self.state.logs.scroll_to_top(),
+                            // Enter input mode
+                            KeyCode::Char(':') => {
+                                self.state.input_mode = InputModeKind::Instruction;
+                                self.state.command_line.append_char(':');
+                            },
+                            // Enter search mode
+                            KeyCode::Char('/') => {
+                                self.state.input_mode = InputModeKind::Search;
+                                self.state.command_line.append_char('/');
+                            },
+                            KeyCode::Char('n') => self.state.logs.search_next(self.state.search_term.as_str()),
+                            KeyCode::Char('N') => self.state.logs.search_prev(self.state.search_term.as_str()),
+                            // Enter Filter view
+                            KeyCode::Char('F') => self.state.view = TuiView::Filters,
+                            // Exit the program
+                            KeyCode::Char('q') => self.state.running = false,
+                            _ => (),
+                        }
                     },
-                    // Enter Filter view
-                    KeyCode::Char('F') => self.state.view = TuiView::Filters,
-                    // Exit the program
-                    KeyCode::Char('q') => self.state.running = false,
+                    TuiView::Filters => {
+                        match key {
+                            // Select a filter
+                            KeyCode::Up => self.state.topbar_filter.up(),
+                            KeyCode::Down => self.state.topbar_filter.down(),
+                            // Delete a filter
+                            KeyCode::Char('d') => {
+                                let idx = self.state.topbar_filter.get_selected_idx();
+                                if let Err(e) = self.state.command_sender.send(Command::RemoveFilter(idx)) {
+                                    error!("Channel error: {e}");
+                                }
+                            }
+                            // Go back
+                            KeyCode::Esc | KeyCode::Char('q') => self.state.view = TuiView::Main,
+                            _ => (),
+                        }
+                    }
+                };
+            },
+            InputModeKind::Instruction => {
+                match key {
+                    KeyCode::Char(c) => self.state.command_line.append_char(c),
+                    KeyCode::Backspace => self.state.command_line.delete_char(),
+                    KeyCode::Enter => {
+                        let instruction = self.state.command_line.take_instruction();
+                        if let Err(e) = self.state.command_sender.send(Command::ProcessInstruction(instruction)) {
+                            error!("Channel error: {e}");
+                        }
+                        self.state.input_mode = InputModeKind::Normal;
+                    },
+                    KeyCode::Esc => {
+                        self.state.command_line.take_instruction();
+                        self.state.input_mode = InputModeKind::Normal;
+                    }
                     _ => (),
                 }
             },
-            TuiView::Filters => {
+            InputModeKind::Search => {
                 match key {
-                    // Select a filter
-                    KeyCode::Up => self.state.topbar_filter.up(),
-                    KeyCode::Down => self.state.topbar_filter.down(),
-                    // Delete a filter
-                    KeyCode::Char('d') => {
-                        let idx = self.state.topbar_filter.get_selected_idx();
-                        if let Err(e) = self.state.command_sender.send(Command::RemoveFilter(idx)) {
-                            error!("Channel error: {e}");
+                    KeyCode::Char(c) => self.state.command_line.append_char(c),
+                    KeyCode::Backspace => self.state.command_line.delete_char(),
+                    KeyCode::Enter => {
+                        self.state.search_term = self.state.command_line.take_instruction();
+                        if self.state.search_term.len() > 0 {
+                            self.state.search_term.remove(0);
                         }
+                        self.state.logs.search_next(self.state.search_term.as_str());
+                        self.state.input_mode = InputModeKind::Normal;
+                    },
+                    KeyCode::Esc => {
+                        self.state.command_line.take_instruction();
+                        self.state.input_mode = InputModeKind::Normal;
                     }
-                    // Go back
-                    KeyCode::Esc | KeyCode::Char('q') => self.state.view = TuiView::Main,
                     _ => (),
                 }
-            }
+            },
         };
     }
 

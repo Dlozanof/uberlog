@@ -23,7 +23,9 @@ impl CommandLine {
 
     /// Remove the last character from the current instruction.
     pub(crate) fn delete_char(&mut self) {
-        self.instruction.pop();
+        if self.instruction.len() > 1 {
+            self.instruction.pop();
+        }
     }
 
     /// Take the current instruction out, leaving an empty string in its place.

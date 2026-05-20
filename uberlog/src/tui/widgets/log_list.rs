@@ -1,7 +1,8 @@
-use ratatui::style::{Style, Styled}; // `Styled` must be in scope for `Line::set_style`
+use ratatui::style::{Color, Styled};
 use ratatui::text::Line;
 use ratatui::widgets::{Block, Borders, Paragraph, Widget};
 use ratatui::prelude::{Buffer, Rect};
+use tracing::info;
 use ubercore::log_message::LogMessage;
 use chrono::Local;
 
@@ -16,6 +17,8 @@ pub(crate) struct LogList {
     height: usize,
     /// When `true`, the view automatically scrolls down as new logs arrive.
     sticky: bool,
+    /// Search related. highlight current found substring
+    search_index: Option<usize>,
 }
 
 impl LogList {
@@ -26,6 +29,7 @@ impl LogList {
             offset: 0,
             height: 0,
             sticky: true,
+            search_index: None,
         }
     }
 
@@ -33,7 +37,7 @@ impl LogList {
     pub(crate) fn append(&mut self, log: LogMessage) {
         self.logs.push(log);
         if self.sticky {
-            self.offset += 1;
+            self.offset = self.logs.len().saturating_sub(self.height);
         }
     }
 
@@ -81,6 +85,68 @@ impl LogList {
         self.offset = 0;
         self.sticky = false;
     }
+
+    /// Search for the search term
+    ///
+    /// Search behavior:
+    ///   - Highlight next line that matches `term`
+    ///   - Starting from the first line in the screen, search for the next one
+    ///     - If it is in the window, do nothing
+    ///     - If not, jump (change offset) so that it is in the middle of the screen
+    pub(crate) fn search_next(&mut self, term: &str) {
+        if term.is_empty() {
+            return;
+        }
+        info!("Searching for {term}");
+
+        // Start one past the current match (or current offset) to advance forward
+        let start = match self.search_index {
+            Some(idx) if idx >= self.offset && idx < self.offset + self.height => idx + 1,
+            _ => self.offset,
+        };
+
+        // Find the first match from start onward, wrapping around if needed
+        self.search_index = self.logs[start..]
+            .iter()
+            .enumerate()
+            .find(|(_, log)| log.message.contains(term))
+            .map(|(i, _)| i + start);
+
+        if let Some(search_index) = self.search_index {
+            // If found and outside the current window, center it on screen
+            if search_index >= self.offset + self.height || search_index < self.offset {
+                self.offset = search_index.saturating_sub(self.height / 2);
+            }
+        }
+    }
+
+    pub(crate) fn search_prev(&mut self, term: &str) {
+        if term.is_empty() {
+            return;
+        }
+        info!("Searching for {term}");
+
+        // Start one before the current match (or current offset) to go backward
+        let start = match self.search_index {
+            Some(idx) if idx >= self.offset && idx < self.offset + self.height => idx,
+            _ => self.offset,
+        };
+
+        // Find the last match before start
+        self.search_index = self.logs[..start]
+            .iter()
+            .enumerate()
+            .rfind(|(_, log)| log.message.contains(term))
+            .map(|(i, _)| i);
+
+        if let Some(search_index) = self.search_index {
+            // If found and outside the current window, center it on screen
+            if search_index >= self.offset + self.height || search_index < self.offset {
+                self.offset = search_index.saturating_sub(self.height / 2);
+            }
+        }
+    }
+
 }
 
 // Note it is mutable: https://docs.rs/ratatui/latest/ratatui/widgets/index.html#mutable-references-mut-widget
@@ -92,13 +158,12 @@ impl Widget for &mut LogList {
             .unwrap_or(0);
 
         // Title of the block
-        let log_block_title = Line::from(format!("Logs [seconds since last log received: {:4}]", ts_dif_sec));
+        let log_block_title = Line::from(format!("Logs [seconds since last log received: {}]", ts_dif_sec));
 
         // Borders
         let log_block = Block::default()
             .title(log_block_title)
-            .borders(Borders::ALL)
-            .style(Style::default());
+            .borders(Borders::ALL);
 
         // Clamp offset so it never exceeds the number of available logs
         self.height = area.height.saturating_sub(2) as usize;
@@ -109,7 +174,25 @@ impl Widget for &mut LogList {
         let end = (self.offset + self.height).min(self.logs.len());
         let lines: Vec<Line> = self.logs[start..end]
             .iter()
-            .map(|s| Line::from(s.message.as_str()).set_style(s.style))
+            .enumerate()
+            .map(|(i, s)| {
+                if let Some(idx) = self.search_index {
+                    match self.offset + i == idx {
+                        true => {
+                                let mut swapped_style = s.style;
+                                let fg = s.style.fg;
+                                let bg = s.style.bg;
+                                swapped_style.fg = bg.or(Some(Color::Black));
+                                swapped_style.bg = fg.or(Some(Color::White));
+                                Line::from(s.message.as_str()).set_style(swapped_style)
+                            }
+                        false => Line::from(s.message.as_str()).set_style(s.style),
+                    }
+                } else {
+                    Line::from(s.message.as_str()).set_style(s.style)
+                }
+                
+            })
             .collect();
         let log_content = Paragraph::new(lines)
             .block(log_block);
