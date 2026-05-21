@@ -129,6 +129,10 @@ where
                             },
                             KeyCode::Char('n') => self.state.logs.search_next(self.state.search_term.as_str()),
                             KeyCode::Char('N') => self.state.logs.search_prev(self.state.search_term.as_str()),
+                            // Cycle timestamp view
+                            KeyCode::Char('t') => self.state.logs.next_timestamp_view(),
+                            // Cycle log source view
+                            KeyCode::Char('s') => self.state.logs.next_log_source_view(),
                             // Enter Filter view
                             KeyCode::Char('F') => self.state.view = TuiView::Filters,
                             // Exit the program

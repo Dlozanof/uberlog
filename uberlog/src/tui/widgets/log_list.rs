@@ -19,6 +19,10 @@ pub(crate) struct LogList {
     sticky: bool,
     /// Search related. highlight current found substring
     search_index: Option<usize>,
+    /// Show the source id
+    show_name: bool,
+    /// Show the timestamp
+    show_timestamp: bool,
 }
 
 impl LogList {
@@ -30,6 +34,24 @@ impl LogList {
             height: 0,
             sticky: true,
             search_index: None,
+            show_name: false,
+            show_timestamp: false,
+        }
+    }
+    
+    /// Define whether to show the timestamp
+    pub(crate) fn next_timestamp_view(&mut self) {
+        match self.show_timestamp {
+            true => self.show_timestamp = false,
+            false => self.show_timestamp = true,
+        }
+    }
+
+    /// Define whether to show the log source
+    pub(crate) fn next_log_source_view(&mut self) {
+        match self.show_name {
+            true => self.show_name = false,
+            false => self.show_name = true,
         }
     }
 
@@ -176,7 +198,18 @@ impl Widget for &mut LogList {
             .iter()
             .enumerate()
             .map(|(i, s)| {
-                let line = Line::from(format!("{} | {}", s.source_name.as_str(), s.message.as_str()));
+                let message_string = {
+                    let mut parts: Vec<String> = Vec::new();
+                    if self.show_timestamp {
+                        parts.push(s.timestamp.format("%H:%M:%S%.f").to_string());
+                    }
+                    if self.show_name {
+                        parts.push(s.source_name.to_string());
+                    }
+                    parts.push(s.message.to_string());
+                    parts.join(" | ")
+                };
+                let line = Line::from(message_string);
                 if let Some(idx) = self.search_index {
                     match self.offset + i == idx {
                         true => {
