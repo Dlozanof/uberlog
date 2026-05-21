@@ -10,15 +10,19 @@ pub struct StdinSource {
     id: u32,
     /// Temporary storage of not fully read lines
     storage: Vec<u8>,
+    /// Storage for the name
+    name: Arc<String>,
 }
 
 impl StdinSource {
     /// Create a new `StdinSource` for the given path.
     pub fn new() -> Result<Box<dyn LogSource>, anyhow::Error> {
+        let name = String::from("STDIN");
         // Return the pointer to the context
         Ok(Box::new(StdinSource {
             id: 0,
             storage: Vec::new(),
+            name: Arc::from(name),
         }))
     }
 }
@@ -31,6 +35,10 @@ impl LogSource for StdinSource {
     fn set_id(&mut self, id: u32) {
         info!("Setting id to {id} for STDIN source");
         self.id = id;
+    }
+
+    fn get_name(&self) -> Arc<String> {
+        self.name.clone()
     }
 
     /// Start processing STDIN in a background thread.

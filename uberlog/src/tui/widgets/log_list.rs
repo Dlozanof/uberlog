@@ -176,6 +176,7 @@ impl Widget for &mut LogList {
             .iter()
             .enumerate()
             .map(|(i, s)| {
+                let line = Line::from(format!("{} | {}", s.source_name.as_str(), s.message.as_str()));
                 if let Some(idx) = self.search_index {
                     match self.offset + i == idx {
                         true => {
@@ -184,12 +185,12 @@ impl Widget for &mut LogList {
                                 let bg = s.style.bg;
                                 swapped_style.fg = bg.or(Some(Color::Black));
                                 swapped_style.bg = fg.or(Some(Color::White));
-                                Line::from(s.message.as_str()).set_style(swapped_style)
+                                line.set_style(swapped_style)
                             }
-                        false => Line::from(s.message.as_str()).set_style(s.style),
+                        false => line.set_style(s.style),
                     }
                 } else {
-                    Line::from(s.message.as_str()).set_style(s.style)
+                    line.set_style(s.style)
                 }
                 
             })

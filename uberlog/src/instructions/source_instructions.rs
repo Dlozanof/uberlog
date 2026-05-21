@@ -1,4 +1,4 @@
-use std::{path::PathBuf, sync::mpsc::Sender};
+use std::{path::PathBuf, sync::{Arc, mpsc::Sender}};
 
 use anyhow::anyhow;
 use ubercore::{commander::Command, instruction_parser::{ParserError, ParserResult}, log_source::file_source::FileSource};
@@ -20,7 +20,8 @@ pub(crate) fn create_file_source(cmd_tx: &Sender<Command>, args: &[String]) -> P
         return Err(ParserError::CallbackError(anyhow!("Expected 1 argument (file path)")));
     }
     // Create the source
-    let fsource = FileSource::new(PathBuf::from(&args[0]))
+    let name = Arc::from(format!("{}", &args[0]));
+    let fsource = FileSource::new(name, PathBuf::from(&args[0]))
         .map_err(|e| ParserError::CallbackError(anyhow!("Failed to create file source '{}': {e}", args[0])))?;
     // Send it to the commander
     cmd_tx

@@ -1,6 +1,6 @@
 # Uberlog
 
-An opinionated log viewer. If you want to jump straight in just install it and do:
+An opinionated log viewer. If you want to jump straight in just install it, run:
 
 ```
 uberlog --in-file $whatever_file_you_want_to_read
@@ -8,7 +8,7 @@ uberlog --in-file $whatever_file_you_want_to_read
 tail -f $file | uberlog
 ```
 
-And start filtering/highlighting away:
+and start filtering/highlighting away:
 
 * `:fh yellow "string"`
 * `:fi "other string"`
@@ -45,11 +45,11 @@ cat $file | uberlog
 uberlog -i $file
 ```
 
-### Layer on top of `tail -i`
+### Layer on top of `tail -f`
 
 ```
-tail -i $file | uberlog
-# Or (yes, tail -i behavior is default)
+tail -f $file | uberlog
+# Or (yes, tail -f behavior is default)
 uberlog -i $file
 ```
 

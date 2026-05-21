@@ -309,9 +309,10 @@ impl Commander {
         source.append_bytes(bytes);
 
         // Process it
+        let name = source.get_name();
         for log in source.take_logs() {
             // Store raw LogMessage
-            let log_msg = LogMessage::new(id, log);
+            let log_msg = LogMessage::new(&name, log);
             // Send it to all sinks
             for sink in &self.log_sinks {
                 if let Err(e) = sink.write_message(log_msg.message.as_str()) {

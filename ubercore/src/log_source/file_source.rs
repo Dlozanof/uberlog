@@ -12,6 +12,8 @@ pub struct FileSource {
     path: PathBuf,
     /// Temporary storage of not fully read lines
     storage: Vec<u8>,
+    /// Storage for the name
+    name: Arc<String>,
 }
 
 impl FileSource {
@@ -22,7 +24,7 @@ impl FileSource {
     ///
     /// # Errors
     /// Returns an error if the file does not exist at the time of this call.
-    pub fn new(path: PathBuf) -> Result<Box<dyn LogSource>, anyhow::Error> {
+    pub fn new(name: Arc<String>, path: PathBuf) -> Result<Box<dyn LogSource>, anyhow::Error> {
         // Early return if the path does not exist
         if !path.exists() {
             return Err(anyhow::anyhow!("Unable to find file: {}", path.display()));
@@ -33,6 +35,7 @@ impl FileSource {
             id: 0,
             path,
             storage: Vec::new(),
+            name,
         }))
     }
 }
@@ -45,6 +48,10 @@ impl LogSource for FileSource {
     fn set_id(&mut self, id: u32) {
         info!("Setting id to {id} for {}", self.path.to_string_lossy());
         self.id = id;
+    }
+
+    fn get_name(&self) -> Arc<String> {
+        self.name.clone()
     }
 
     /// Start tailing the file in a background thread.

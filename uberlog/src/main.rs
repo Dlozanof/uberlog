@@ -4,6 +4,7 @@ mod instructions;
 
 use std::collections::HashMap;
 use std::io::{self, IsTerminal};
+use std::sync::Arc;
 use clap::Parser;
 
 use ubercore::commander::{Command, Commander};
@@ -64,9 +65,13 @@ pub fn run(args: crate::arguments::Args) -> Result<(), anyhow::Error> {
     }
     // Then the sources
     for arg in args.in_files {
-        tracing::info!("Registering source - {}", arg.to_string_lossy());
-        let file_source = FileSource::new(arg)
+        // Generate the name
+        let name = String::from(arg.to_string_lossy());
+        // Register it
+        tracing::info!("Registering source - {name}");
+        let file_source = FileSource::new(Arc::from(name), arg)
             .map_err(|e| anyhow::anyhow!("Failed to create file source: {e}"))?;
+        // Send to commander
         cmd_tx.send(Command::RegisterSource(file_source))
             .map_err(|e| anyhow::anyhow!("Failed to send RegisterSource command: {e}"))?;
     }

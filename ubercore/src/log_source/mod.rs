@@ -18,6 +18,9 @@ pub trait LogSource: Send {
     /// Assigns a unique ID to this source. Called by the commander at registration.
     fn set_id(&mut self, id: u32);
 
+    /// Get the name of the source
+    fn get_name(&self) -> Arc<String>;
+
     /// Start tailing the source in a background thread.
     ///
     /// # Errors
