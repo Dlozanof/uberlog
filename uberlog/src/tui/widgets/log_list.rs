@@ -1,10 +1,12 @@
-use ratatui::style::{Color, Styled};
+use ratatui::style::{Color, Modifier};
 use ratatui::text::Line;
 use ratatui::widgets::{Block, Borders, Paragraph, Widget};
 use ratatui::prelude::{Buffer, Rect};
 use tracing::info;
 use ubercore::log_message::LogMessage;
 use chrono::Local;
+use ansi_to_tui::IntoText;
+use ratatui::style::Styled;
 
 /// Contains all the visible logs.
 #[derive(Default)]
@@ -207,23 +209,36 @@ impl Widget for &mut LogList {
                     parts.push(s.message.to_string());
                     parts.join(" | ")
                 };
-                let line = Line::from(message_string);
-                if let Some(idx) = self.search_index {
-                    match self.offset + i == idx {
+
+                // Calculate the correct style to apply
+                let log_style = match self.search_index {
+                    Some(idx) => match self.offset + i == idx {
                         true => {
                                 let mut swapped_style = s.style;
                                 let fg = s.style.fg;
                                 let bg = s.style.bg;
                                 swapped_style.fg = bg.or(Some(Color::Black));
                                 swapped_style.bg = fg.or(Some(Color::White));
-                                line.set_style(swapped_style)
+                                swapped_style
                             }
-                        false => line.set_style(s.style),
-                    }
-                } else {
-                    line.set_style(s.style)
+                        false => s.style
+                    },
+                    None => {
+                        s.style
+                    },
+                };
+
+                // So far into_text returns OK by implementation
+                let mut line = message_string.into_text().unwrap().lines[0].clone();
+
+                // Remove all modifiers so the DIM can be applied, and overwrite colors if highlith
+                // filter applies to the line
+                for internal_span in &mut line.spans {
+                    internal_span.style = internal_span.style.remove_modifier(ratatui::style::Modifier::all());
+                    internal_span.style = internal_span.style.patch(log_style);
                 }
-                
+
+                line
             })
             .collect();
         let log_content = Paragraph::new(lines)
