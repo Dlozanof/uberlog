@@ -63,11 +63,9 @@ impl LogList {
         }
     }
 
-    /// Replace the full log list with a new one and reset the scroll offset.
+    /// Replace the full log list with a new one.
     pub(crate) fn refresh(&mut self, logs: Vec<LogMessage>) {
         self.logs = logs;
-        self.offset = 0;
-        self.sticky = false;
     }
 
     /// Scroll up by one page.
