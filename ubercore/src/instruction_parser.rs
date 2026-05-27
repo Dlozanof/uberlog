@@ -17,6 +17,7 @@ pub enum ParserError {
 
 pub type ParserResult = Result<(), ParserError>;
 pub type InstructionCallback = fn(&Sender<Command>, &[String]) -> ParserResult;
+pub type Aliases = HashMap<String, String>;
 
 
 /// Parses and dispatches text instructions to registered callbacks.
@@ -27,7 +28,7 @@ pub type InstructionCallback = fn(&Sender<Command>, &[String]) -> ParserResult;
 /// instruction prefix before dispatch.
 pub(crate) struct InstructionParser {
     instructions: HashMap<String, InstructionCallback>,
-    aliases: HashMap<String, String>,
+    aliases: Aliases,
 }
 
 impl InstructionParser {
@@ -36,7 +37,7 @@ impl InstructionParser {
     ///
     /// Each alias entry maps a short token to a full instruction string that
     /// will be expanded before dispatch.
-    pub(crate) fn new(aliases: HashMap<String, String>) -> Self {
+    pub(crate) fn new(aliases: Aliases) -> Self {
         InstructionParser {
             instructions: HashMap::new(),
             aliases

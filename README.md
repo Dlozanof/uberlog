@@ -31,7 +31,7 @@ And have your binary available in `$HOME/.cargo/bin/uberlog`. From this point yo
 
 ## Concepts
 
-**Log source**: Anything that can output text lines, most likely logs. This includes files (behaves like `tail -i`), serial ports or even RTT.
+**Log source**: Anything that can output text lines, most likely logs. This includes files (behaves like `tail -f`), serial ports or even RTT.
 
 **Commands**: `uberlog` uses vim-like behavior, use colon to start writing a command.
 
@@ -59,7 +59,7 @@ This of course differentiates between the sources
 
 ```
 # Launch some program that outputs logs
-$ docker logs -i my_container > my_container_logs
+$ docker logs -f my_container > my_container_logs
 $ cargo run my_backend > backend_logs
 
 # Connect a device to a serial port (/dev/ttyACM0 in this example)

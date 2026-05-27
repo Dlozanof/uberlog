@@ -13,6 +13,7 @@ ratatui = "0.30.0"
 ansi-to-tui = "8.0.1"
 
 crossterm = "0.28.1"
+dirs = "5"
 serde = "1.0.215"
 serde_yaml = "0.9.34"
 serialport = "4.6.0"

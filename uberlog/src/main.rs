@@ -1,6 +1,7 @@
 mod arguments;
 mod tui;
 mod instructions;
+mod configuration;
 
 use std::collections::HashMap;
 use std::io::{self, IsTerminal};
@@ -13,6 +14,7 @@ use ubercore::log_source::file_source::FileSource;
 use ubercore::log_source::stdin_source::StdinSource;
 use ubercore::logging;
 
+use crate::configuration::AppConfiguration;
 use crate::tui::{State, Tui};
 use ratatui::backend::CrosstermBackend;
 use ratatui::Terminal;
@@ -41,15 +43,14 @@ fn main() {
 /// Sets up the commander, registers sinks and sources from the parsed
 /// arguments, then enters the TUI event loop.
 pub fn run(args: crate::arguments::Args) -> Result<(), anyhow::Error> {
-    // TODO: Load alias map from configuration file (~/.config/uberlog/config.yaml)
-    let aliases = HashMap::new();
+    let app_cfg = AppConfiguration::load_config()?;
 
     // Prepare communication channels
     let (cmd_tx, cmd_rx) = std::sync::mpsc::channel();
     let (evt_tx, evt_rx) = std::sync::mpsc::channel();
 
     // Setup the commander
-    let mut commander = Commander::new(cmd_rx, cmd_tx.clone(), evt_tx, aliases);
+    let mut commander = Commander::new(cmd_rx, cmd_tx.clone(), evt_tx, app_cfg.aliases);
     commander.register_instructions(instructions::get_instructions())?;
     
     // And start it
