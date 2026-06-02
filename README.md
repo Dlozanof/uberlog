@@ -129,11 +129,11 @@ A configuration file in `~/.config/uberlog` lets the user define shortcuts for c
 
 ```yaml
 # file: ~/.config/uberlog/config.yaml
-alias_list:
-- alias: :fy
-  expanded: :h yellow
-- alias: :fr
-  expanded: :h red
+
+# Example configuration
+aliases:
+  # Example alias to apply yellow highlight with only `fy` instead of `fh yellow`
+  ":fy": ":fh yellow"
 ```
 
 ## Sources
