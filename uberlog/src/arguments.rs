@@ -26,4 +26,7 @@ pub struct Args {
     /// Output file(s) to stream logs into. Can be specified multiple times for multiple sinks.
     #[arg(env, short = 'o', long = "out-file", name = "OUT_FILE")]
     pub out_files: Vec<PathBuf>,
+    /// Input UARTs. Can be specified multiple times. Specified as `/dev/ttyACM3,115200,8N1`
+    #[arg(env, short = 'u', long = "in-uart", name = "IN_UART")]
+    pub in_uarts: Vec<String>,
 }

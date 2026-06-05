@@ -2004,6 +2004,7 @@ dependencies = [
  "chrono",
  "ratatui",
  "serde",
+ "serialport",
  "shlex",
  "thiserror 2.0.18",
  "tracing",

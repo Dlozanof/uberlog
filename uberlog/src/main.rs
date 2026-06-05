@@ -12,6 +12,7 @@ use ubercore::commander::{Command, Commander};
 use ubercore::log_sink::file_sink::FileSink;
 use ubercore::log_source::file_source::FileSource;
 use ubercore::log_source::stdin_source::StdinSource;
+use ubercore::log_source::uart_source::UartSource;
 use ubercore::logging;
 
 use crate::configuration::AppConfiguration;
@@ -74,6 +75,12 @@ pub fn run(args: crate::arguments::Args) -> Result<(), anyhow::Error> {
             .map_err(|e| anyhow::anyhow!("Failed to create file source: {e}"))?;
         // Send to commander
         cmd_tx.send(Command::RegisterSource(file_source))
+            .map_err(|e| anyhow::anyhow!("Failed to send RegisterSource command: {e}"))?;
+    }
+    for arg in args.in_uarts {
+        tracing::info!("Registering UART source: {arg}");
+        let uart_source = UartSource::from(arg)?;
+        cmd_tx.send(Command::RegisterSource(uart_source))
             .map_err(|e| anyhow::anyhow!("Failed to send RegisterSource command: {e}"))?;
     }
     // Finally check if STDIN is used
