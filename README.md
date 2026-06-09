@@ -79,7 +79,7 @@ $ uberlog
 Or faster with
 
 ```
-uberlog --in-file my_container_logs --in-file backend_logs --uart /dev/ttyACM0,115200,8N1 --out-file merged_logs
+uberlog --in-file my_container_logs --in-file backend_logs --in-uart /dev/ttyACM0,115200,8N1 --out-file merged_logs
 ```
 
 ## Views
@@ -148,11 +148,9 @@ Many sources can be defined, and `uberlog` can define a single output source as 
 
 ```
 # Via pipes
-tail -i $file | uberlog
+tail -f $file | uberlog
 cat $file | uberlog
 ```
-
-> Note: When piping data to uberlog a File source is created, as described below.
 
 ### Files
 
@@ -173,10 +171,7 @@ uberlog --in-file <path> --in-file <path2>
 
 ```
 # Normal usage with flags
-uberlog --uart /dev/ttyACM0,115200,8N1
-
-# Will use the last used setting (TBD: persistence mechanism)
-uberlog --uart
+uberlog --in-uart /dev/ttyACM0,115200,8N1
 ```
 
 ## Sinks
@@ -202,43 +197,3 @@ uberlog --out-file <path>
 - `:fh <color> <keyword>` : highlight in `<color>` all logs which contain `<keyword>`. Available colors are: `red`, `green`, `yellow`, `white`, `blue`, `magenta`.
 
 > Note: It is possible to have multi-word keywords like "hello world" with the quote usage, as well as escaping them
-
-
-# Design
-
-## Components
-
-This application is built on top of `ubercore`, another crate that contains the implementation of the sources/sinks used by this and other applications. This repository focuses only on the UI and specific features of `uberlog`.
-
-The elements `uberlog` uses and are provided by `ubercore` are:
-
-- LogSource trait
-- Commander struct
-- Sinks and sources described in this document
-
-## LogSource trait
-
-When a source is created, it creates a thread and starts streaming data. The handle is stored in the Commander struct.
-
-The single definition that must be provided is `delete()` which stops the thread cleanly and removes the source.
-
-## Commander struct
-
-Essentially the context for a thread that will execute operations on sinks/sources and notify some other thread that is interested in them.
-
-It works by waiting for some stimuli (including a configurable tick timer, which allows an UI thread to redraw at least at the tick frequency) and sending an event related to it. Most of the time is a log message from a sink, but it can be also errors or commands from another thread; for example adding a new log source.
-
-When a new source is created, Commander stores a pointer to an `impl LogSource`, its thread handle and its ID; plus an extra tx/rx `mpsc<LogMessage>` channel pair to receive logs from it.
-
-> Maybe also some `ErrorSource/Sink`??
-
-## Architecture
-
-`uberlog` provides a TUI running on the main thread, and on initialization a Commander thread/struct is created; then connected to the main thread. From this point the TUI will be completely reactive to the notifications from the Commander, and will send commands to it from user input.
-
-### Filtering
-
-The TUI stores a raw array of log messages, including timestamp and log source information. However there is another array of filtered messages which is what is shown to the user. Every time a new log message arrives it is automatically stored in the raw array, but also into the filtered message array (if passes through the filters).
-
-Removing a filter triggers a full reprocessing of the raw array.
-

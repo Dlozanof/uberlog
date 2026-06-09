@@ -12,11 +12,14 @@ use filter_instructions::{
 
 use ubercore::instruction_parser::InstructionCallback;
 
+use crate::instructions::source_instructions::create_uart_source;
+
 
 pub(crate) fn get_instructions() -> Vec<(&'static str, InstructionCallback)> {
     vec![
         // Source instructions
         (":in_file", create_file_source),
+        (":in_uart", create_uart_source),
         // Sink instructions
         (":out_file", create_file_sink),
         // Filter instructions
