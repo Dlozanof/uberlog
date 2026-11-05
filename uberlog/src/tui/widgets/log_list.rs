@@ -41,6 +41,11 @@ impl LogList {
         }
     }
     
+    /// Clear the logs
+    pub(crate) fn clear(&mut self) {
+        self.logs.clear();
+    }
+    
     /// Define whether to show the timestamp
     pub(crate) fn next_timestamp_view(&mut self) {
         match self.show_timestamp {

@@ -3,7 +3,7 @@ mod ui;
 mod widgets;
 
 pub use state::*;
-use tracing::{debug, error};
+use tracing::{debug, error, info};
 use ubercore::commander::{Command, Event};
 use thiserror::Error as ThisError;
 
@@ -116,7 +116,10 @@ where
                             KeyCode::Down => self.state.logs.scroll_line_down(),
                             KeyCode::PageDown => self.state.logs.scroll_page_down(),
                             KeyCode::Char('G') => self.state.logs.scroll_to_bottom(),
+                            KeyCode::End => self.state.logs.scroll_to_bottom(),
                             KeyCode::Char('g') => self.state.logs.scroll_to_top(),
+                            KeyCode::Home => self.state.logs.scroll_to_top(),
+                            KeyCode::Char('C') => self.state.logs.clear(),
                             // Enter input mode
                             KeyCode::Char(':') => {
                                 self.state.input_mode = InputModeKind::Instruction;
@@ -216,6 +219,7 @@ where
                 Event::AppendLog(log_message) => self.state.logs.append(log_message),
                 Event::RefreshFilters(log_filters) => self.state.topbar_filter.set_filters(log_filters),
                 Event::RefreshLogs(log_messages) => self.state.logs.refresh(log_messages),
+                Event::Notification(msg) => info!("Received message <{msg}>"),
             }
         }
 

@@ -69,6 +69,8 @@ pub enum Event {
     RefreshFilters(Vec<LogFilter>),
     /// Refresh the full displayed log list
     RefreshLogs(Vec<LogMessage>),
+    /// Notification the UI should print to the user
+    Notification(String),
 }
 
 /// Context holder of the uberc-suite
@@ -191,7 +193,12 @@ impl Commander {
                         };
                         match self.process_cmd(cmd) {
                             Ok(_) => {}
-                            Err(e) => { error!("Failure: {e}"); break; }
+                            Err(e) => {
+                                // Best effort attempt to notify the user
+                                let _ = self.evt_tx.send(Event::Notification(e.to_string()));
+                                error!("Failure: {e}");
+                                break;
+                            }
                         }
                     }
                     Err(_) => {
@@ -266,6 +273,8 @@ impl Commander {
             Ok(_) => (),
             Err(e) => {
                 error!("Failed to start log source {}: {e}", self.log_source_counter);
+                // Best effort attempt to notify the user
+                let _ = self.evt_tx.send(Event::Notification(format!("Failed to register source: {}",e.to_string())));
                 return Ok(());
             }
         }
@@ -283,6 +292,8 @@ impl Commander {
             Ok(_) => (),
             Err(e) => {
                 error!("Failed to start log sink: {e}");
+                // Best effort attempt to notify the user
+                let _ = self.evt_tx.send(Event::Notification(format!("Failed to register sink: {}",e.to_string())));
                 return Ok(());
             }
         }
@@ -302,6 +313,8 @@ impl Commander {
         // Validate the key and get an ergonomic reference
         let Some(source) = self.log_sources.get_mut(&id) else {
             error!("Source with key {id} does not exist!");
+            // Best effort attempt to notify the user
+            let _ = self.evt_tx.send(Event::Notification(format!("Failed to get source with id {id}")));
             return Ok(());
         };
 
